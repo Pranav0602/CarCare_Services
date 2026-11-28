@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pmmmwh/react-native-tsconfig/master/tsconfig.schema.json",
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "experimentalDecorators": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "src/*": ["./src/*"]
+    },
+    "types": ["react-native-css/types"]
+  },
+  "include": ["app/**/*.ts", "app/**/*.tsx", "src/**/*.ts", "src/**/*.tsx", "index.ts", "nativewind-env.d.ts"]
+}

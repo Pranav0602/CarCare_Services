@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nestjs/nestjs.dev/master/nest.nestjs-cli.schema.json",
+  "collection": "@nestjs/schematics",
+  "sourceRoot": "src",
+  "compilerOptions": {
+    "assets": ["src/dist"],
+    "outDir": "dist",
+    "isJs": true,
+    "strict": true,
+    "extends": "@tsconfig/node20/tsconfig.json",
+    "esModuleInterop": true
+  }
+}
