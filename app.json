@@ -2,6 +2,7 @@
   "expo": {
     "name": "CarCare",
     "slug": "car-care",
+    "scheme": "carcare",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -24,9 +25,12 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "extra": {
-        "googleMapsApiKey": "YOUR_ANDROID_GOOGLE_MAPS_API_KEY_HERE"
-      }
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyDuJz0bqq_4HlbOnkuTUO1QaRTxvAX7kBo"
+        }
+      },
+      "package": "com.anonymous.carcare"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -38,11 +42,17 @@
           "origin": "https://your-app.example.com",
           "headOrigin": "https://your-app.example.com"
         }
+      ],
+      [
+        "react-native-maps",
+        {
+          "androidGoogleMapsApiKey": "AIzaSyDuJz0bqq_4HlbOnkuTUO1QaRTxvAX7kBo"
+        }
       ]
     ],
     "extra": {
       "API_URL": "http://10.0.2.2:3000",
-      "googleMapsApiKey": "YOUR_ANDROID_GOOGLE_MAPS_API_KEY_HERE"
+      "googleMapsApiKey": "AIzaSyDuJz0bqq_4HlbOnkuTUO1QaRTxvAX7kBo"
     }
   }
 }
