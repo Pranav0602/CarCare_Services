@@ -8,9 +8,11 @@ interface VehicleSelectorProps {
   vehicles: Vehicle[];
   selectedId?: string;
   onSelect: (vehicleId: string | undefined) => void;
+  /** Called when user taps "+ Add new vehicle". Defaults to navigating to vehicles tab. */
+  onAddNew?: () => void;
 }
 
-export function VehicleSelector({ vehicles, selectedId, onSelect }: VehicleSelectorProps) {
+export function VehicleSelector({ vehicles, selectedId, onSelect, onAddNew }: VehicleSelectorProps) {
   const [open, setOpen] = useState(false);
   const selected = vehicles.find((v) => v.id === selectedId);
 
@@ -44,7 +46,8 @@ export function VehicleSelector({ vehicles, selectedId, onSelect }: VehicleSelec
               style={[styles.option, styles.addOption]}
               onPress={() => {
                 setOpen(false);
-                router.push('/(tabs)/vehicles');
+                if (onAddNew) onAddNew();
+                else router.push('/(tabs)/vehicles');
               }}
             >
               <Text style={styles.addText}>+ Add new vehicle</Text>

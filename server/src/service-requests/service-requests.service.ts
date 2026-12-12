@@ -20,6 +20,7 @@ import {
   serviceMessages,
   serviceRequests,
   serviceTrackingLogs,
+  customerAddresses,
   vehicles as vehiclesTable,
   garages as garagesTable,
 } from '../infra/database/schema';
@@ -45,8 +46,18 @@ export interface CreateServiceRequestDto {
   servicePackage?: string;
   notes?: string;
   issueImages?: string[];
-  scheduleDate?: Date;
-  totalAmount?: number;
+  scheduleDate?: Date | string;
+  addressId?: string;
+  totalAmount?: number | string;
+}
+
+/** Garage fulfillment models. */
+export type FulfillmentType = 'GARAGE_DROPOFF' | 'MOBILE_SERVICE';
+export const DEFAULT_FULFILLMENT: FulfillmentType = 'GARAGE_DROPOFF';
+
+/** Whether the selected fulfillment model requires a customer service address. */
+export function fulfillmentRequiresCustomerAddress(fulfillmentType?: string | null): boolean {
+  return fulfillmentType === 'MOBILE_SERVICE';
 }
 
 export interface QuoteItemDto {
@@ -148,6 +159,45 @@ export class ServiceRequestsService {
     const [garage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, dto.garageId)).limit(1);
     if (!garage) throw new BadRequestException('Garage not found');
 
+    // Validate schedule: must be a real timestamp.
+    let scheduleDate: Date | undefined;
+    if (dto.scheduleDate !== undefined && dto.scheduleDate !== null && `${dto.scheduleDate}` !== '') {
+      const parsed = dto.scheduleDate instanceof Date ? dto.scheduleDate : new Date(dto.scheduleDate);
+      if (Number.isNaN(parsed.getTime())) throw new BadRequestException('scheduleDate must be a valid timestamp');
+      scheduleDate = parsed;
+    }
+
+    // Custom diagnostic requires a useful issue description.
+    const serviceType = dto.serviceType ?? 'PACKAGE';
+    const notes = dto.notes?.trim() || undefined;
+    if (serviceType === 'CUSTOM_DIAGNOSTIC' && (!notes || notes.length < 10)) {
+      throw new BadRequestException('Custom diagnostic requests require a description of the issue (at least 10 characters)');
+    }
+    if (serviceType === 'PACKAGE' && !dto.servicePackage?.trim()) {
+      throw new BadRequestException('servicePackage is required for package requests');
+    }
+
+    // Fulfillment: customer service address only for MOBILE_SERVICE.
+    let addressId: string | undefined;
+    if (fulfillmentRequiresCustomerAddress(garage.fulfillmentType)) {
+      if (!dto.addressId) throw new BadRequestException('A saved service address is required for this garage');
+      const [address] = await this.db.db
+        .select()
+        .from(customerAddresses)
+        .where(and(eq(customerAddresses.id, dto.addressId), eq(customerAddresses.customerId, customerId)))
+        .limit(1);
+      if (!address) throw new BadRequestException('Service address not found for this user');
+      addressId = address.id;
+    } else if (dto.addressId) {
+      // Garage drop-off doesn't need a customer address; ignore a stray id but verify ownership if provided.
+      const [address] = await this.db.db
+        .select()
+        .from(customerAddresses)
+        .where(and(eq(customerAddresses.id, dto.addressId), eq(customerAddresses.customerId, customerId)))
+        .limit(1);
+      addressId = address?.id;
+    }
+
     const [request] = await this.db.db
       .insert(serviceRequests)
       .values({
@@ -155,11 +205,12 @@ export class ServiceRequestsService {
         garageId: dto.garageId,
         vehicleId: dto.vehicleId,
         status: 'PENDING',
-        serviceType: dto.serviceType ?? 'PACKAGE',
+        serviceType,
         servicePackage: dto.servicePackage?.trim() || undefined,
-        notes: dto.notes?.trim() || undefined,
+        notes,
         issueImages: dto.issueImages?.length ? dto.issueImages : undefined,
-        scheduleDate: dto.scheduleDate,
+        scheduleDate,
+        addressId,
         totalAmount: dto.totalAmount !== undefined ? String(dto.totalAmount) : undefined,
       })
       .returning();
@@ -357,6 +408,7 @@ export class ServiceRequestsService {
         notes: serviceRequests.notes,
         issueImages: serviceRequests.issueImages,
         scheduleDate: serviceRequests.scheduleDate,
+        addressId: serviceRequests.addressId,
         totalAmount: serviceRequests.totalAmount,
         createdAt: serviceRequests.createdAt,
         updatedAt: serviceRequests.updatedAt,

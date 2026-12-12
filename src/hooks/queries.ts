@@ -1,40 +1,39 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { vehiclesApi, garagesApi, serviceRequestsApi, quotesApi, reviewsApi } from '@/api/endpoints';
 import type { Vehicle } from '@/types';
+import { VEHICLES_QUERY_KEY } from './vehicle-mutations';
+import { nearbyGaragesQueryKey, nearbyGarageApiParams, hasValidCoordinates, type NearbyGarageParams } from './garage-query';
 
 export function useVehicles() {
   return useQuery<Vehicle[]>({
-    queryKey: ['vehicles'],
+    queryKey: VEHICLES_QUERY_KEY,
     queryFn: vehiclesApi.list,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
 }
 
-export function useNearbyGarages(params: {
-  latitude: number | null;
-  longitude: number | null;
-  radiusMeters?: number;
-  limit?: number;
-  offset?: number;
-  category?: string;
-  available?: boolean;
-  minRating?: number;
-}) {
+/** Create a vehicle and refresh the cached list so it appears immediately. */
+export function useCreateVehicle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: vehiclesApi.create,
+    onSuccess: (created) => {
+      queryClient.setQueryData<Vehicle[]>(VEHICLES_QUERY_KEY, (prev) => {
+        const list = prev ?? [];
+        if (list.some((v) => v.id === created.id)) return list;
+        return [...list, created];
+      });
+      void queryClient.invalidateQueries({ queryKey: VEHICLES_QUERY_KEY });
+    },
+  });
+}
+
+export function useNearbyGarages(params: NearbyGarageParams) {
   return useQuery({
-    queryKey: ['garages', 'nearby', params.latitude, params.longitude, params.radiusMeters, params.limit, params.offset, params.category, params.available, params.minRating],
-    queryFn: () =>
-      garagesApi.searchNearby({
-        latitude: params.latitude as number,
-        longitude: params.longitude as number,
-        radiusMeters: params.radiusMeters,
-        limit: params.limit,
-        offset: params.offset,
-        category: params.category,
-        available: params.available,
-        minRating: params.minRating,
-      }),
-    enabled: params.latitude != null && params.longitude != null,
+    queryKey: nearbyGaragesQueryKey(params),
+    queryFn: () => garagesApi.searchNearby(nearbyGarageApiParams(params)),
+    enabled: hasValidCoordinates(params),
     staleTime: 30_000,
   });
 }

@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt.guard';
-import { VehiclesService, CreateVehicleDto } from './vehicles.service';
+import { VehiclesService } from './vehicles.service';
+import { CreateVehicleDto, UpdateVehicleDto } from './dtos/vehicle-dtos';
 
 @Controller('vehicles')
 export class VehiclesController {
@@ -36,7 +37,7 @@ export class VehiclesController {
   async updateVehicle(
     @Req() req: Request & { user?: { sub?: string } },
     @Param('id') id: string,
-    @Body() dto: Partial<CreateVehicleDto>,
+    @Body() dto: UpdateVehicleDto,
   ) {
     return this.vehicles.update(id, this.userId(req), dto);
   }

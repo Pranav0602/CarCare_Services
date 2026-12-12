@@ -92,6 +92,7 @@ export class GaragesService {
         isVerified: garages.isVerified,
         latitude: garages.latitude,
         longitude: garages.longitude,
+        fulfillmentType: garages.fulfillmentType,
         distanceMeters: distanceExpr,
       })
       .from(garages)
@@ -140,6 +141,7 @@ export class GaragesService {
         isVerified: garages.isVerified,
         latitude: garages.latitude,
         longitude: garages.longitude,
+        fulfillmentType: garages.fulfillmentType,
         distanceMeters: sql<number>`ST_Distance(${garages.location}, ${point})`,
       })
       .from(garages)
@@ -240,6 +242,7 @@ export type NearbyGarage = {
   isVerified: boolean;
   latitude: number | null;
   longitude: number | null;
+  fulfillmentType?: string;
   distanceMeters: number;
   services: GarageService[];
 };

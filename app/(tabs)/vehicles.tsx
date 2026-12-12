@@ -1,14 +1,19 @@
 import { StyleSheet, Text, TouchableOpacity, View, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { VehicleForm } from '@/components/VehicleForm';
 import { useVehicles } from '@/hooks/queries';
+import { createVehicleAndRefresh } from '@/hooks/vehicle-mutations';
+import { vehiclesApi } from '@/api/endpoints';
 import { formatVehicleLabel } from '@/utils/formatters';
 
 export default function VehiclesScreen() {
-  const { data: vehicles, isLoading } = useVehicles();
+  const { data: vehicles, isLoading, refetch } = useVehicles();
+  const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const renderItem = (vehicle: NonNullable<typeof vehicles>[number]) => (
     <View style={styles.card}>
@@ -34,13 +39,15 @@ export default function VehiclesScreen() {
         renderItem={({ item }) => <View style={styles.wrap}>{renderItem(item)}</View>}
         keyExtractor={(v) => v.id}
         contentContainerStyle={styles.list}
+        onRefresh={refetch}
+        refreshing={isLoading}
         ListHeaderComponent={
-          <TouchableOpacity style={styles.addCard} onPress={() => setAddOpen(true)}>
+          <TouchableOpacity style={styles.addCard} onPress={() => setAddOpen(true)} accessibilityLabel="Add a vehicle">
             <Ionicons name="add-circle-outline" color="#2563EB" size={28} />
             <Text style={styles.addText}>Add a vehicle</Text>
           </TouchableOpacity>
         }
-        ListEmptyComponent={<Text style={styles.empty}>No vehicles added yet.</Text>}
+        ListEmptyComponent={isLoading ? undefined : <Text style={styles.empty}>No vehicles added yet.</Text>}
       />
       {isLoading ? <Text style={styles.loading}>Loading…</Text> : null}
 
@@ -50,15 +57,19 @@ export default function VehiclesScreen() {
             <Text style={styles.modalTitle}>Add Vehicle</Text>
             <VehicleForm
               submitLabel="Save Vehicle"
+              isPending={saving}
               onSubmit={async (data) => {
-                const { vehiclesApi } = await import('@/api/endpoints');
-                await vehiclesApi.create(data);
-                setAddOpen(false);
+                setSaving(true);
+                try {
+                  // Refresh cached vehicle data; new vehicle appears immediately.
+                  await createVehicleAndRefresh(queryClient, vehiclesApi, data);
+                  setAddOpen(false);
+                } finally {
+                  setSaving(false);
+                }
               }}
+              onCancel={() => setAddOpen(false)}
             />
-            <TouchableOpacity style={styles.closeButton} onPress={() => setAddOpen(false)}>
-              <Text style={styles.closeText}>Cancel</Text>
-            </TouchableOpacity>
           </View>
           <TouchableOpacity style={styles.backdrop} onPress={() => setAddOpen(false)} />
         </View>

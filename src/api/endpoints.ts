@@ -1,13 +1,26 @@
 import { apiGet, apiPost, apiPatch, apiDelete, apiPut, apiBase } from './client';
-import type { AuthTokens, Garage, GarageService, Vehicle, Quote, Review, ServiceMessage, ServiceStageName } from '@/types';
+import type {
+  AuthTokens,
+  Garage,
+  GarageService,
+  Vehicle,
+  Quote,
+  Review,
+  ServiceMessage,
+  ServiceStageName,
+  CustomerProfile,
+  CustomerAddress,
+  CreateAddressInput,
+} from '@/types';
 
 // ---------------------------------------------------------------- auth
+// Unauthenticated endpoints always skip sending/refreshing a stored token.
 export const authApi = {
-  requestOtp: (phone: string) => apiPost<{ ok: boolean; message: string }>('/auth/request-otp', { phone }),
-  verifyOtp: (phone: string, code: string) => apiPost<AuthTokens>('/auth/verify-otp', { phone, code }),
-  login: (phone: string, password?: string) => apiPost<AuthTokens>('/auth/login', { phone, password }),
-  refresh: (refreshToken: string) => apiPost<AuthTokens>('/auth/refresh', { refreshToken }),
-  me: () => apiGet<{ user: { id: string; role: string; fullName?: string }; role: string }>('/auth/me'),
+  requestOtp: (phone: string) => apiPost<{ ok: boolean; message: string }>('/auth/request-otp', { phone }, { skipAuth: true }),
+  verifyOtp: (phone: string, code: string) => apiPost<AuthTokens>('/auth/verify-otp', { phone, code }, { skipAuth: true }),
+  login: (phone: string, password?: string) => apiPost<AuthTokens>('/auth/login', { phone, password }, { skipAuth: true }),
+  refresh: (refreshToken: string) => apiPost<AuthTokens>('/auth/refresh', { refreshToken }, { skipAuth: true }),
+  me: () => apiGet<{ user: CustomerProfile; role: string; onboardingComplete?: boolean }>('/auth/me'),
   revoke: () => apiPost('/auth/revoke'),
 };
 
@@ -42,17 +55,39 @@ export const garagesApi = {
 
 // ---------------------------------------------------------------- customers
 export const customersApi = {
+  /** Load the current customer profile from the server (verified phone, name, saved addresses). */
+  me: () => apiGet<CustomerProfile>('/customers/me'),
+  /** Update profile fields; persists server-side. Returns updated profile. */
+  update: (data: { fullName?: string; email?: string; avatarUrl?: string }) => apiPut<CustomerProfile>('/customers/me', data),
   registerDevice: (deviceToken: string) => apiPost('/customers/me/devices', { deviceToken }),
 };
 
+// ---------------------------------------------------------------- saved addresses
+export const addressesApi = {
+  list: () => apiGet<CustomerAddress[]>('/addresses'),
+  get: (id: string) => apiGet<CustomerAddress>(`/addresses/${id}`),
+  create: (data: CreateAddressInput) => apiPost<CustomerAddress>('/addresses', data),
+  update: (id: string, data: Partial<CreateAddressInput>) => apiPatch<CustomerAddress>(`/addresses/${id}`, data),
+  remove: (id: string) => apiDelete(`/addresses/${id}`).then(() => undefined),
+  setDefault: (id: string) => apiPost<CustomerAddress>(`/addresses/${id}/default`),
+};
+
 // ---------------------------------------------------------------- vehicles
+export interface CreateVehicleInput {
+  make: string;
+  model: string;
+  year: number;
+  licensePlate?: string;
+  fuelType?: string;
+  vin?: string;
+  mileage?: number;
+}
+
 export const vehiclesApi = {
   list: () => apiGet<Vehicle[]>('/vehicles'),
   get: (id: string) => apiGet<Vehicle>(`/vehicles/${id}`),
-  create: (data: { make?: string; model?: string; year?: number; licensePlate?: string; fuelType?: string; vin?: string; mileage?: number }) =>
-    apiPost<Vehicle>('/vehicles', data),
-  update: (id: string, data: Partial<{ make: string; model: string; year: number; licensePlate: string; fuelType: string; vin: string; mileage: number }>) =>
-    apiPut<Vehicle>(`/vehicles/${id}`, data),
+  create: (data: CreateVehicleInput) => apiPost<Vehicle>('/vehicles', data),
+  update: (id: string, data: Partial<CreateVehicleInput>) => apiPut<Vehicle>(`/vehicles/${id}`, data),
   delete: (id: string) => apiDelete(`/vehicles/${id}`).then(() => undefined),
 };
 
@@ -86,7 +121,10 @@ export const serviceRequestsApi = {
     servicePackage?: string;
     notes?: string;
     issueImages?: string[];
+    /** ISO 8601 timestamp. */
     scheduleDate?: string;
+    /** Saved address for MOBILE_SERVICE fulfillment. */
+    addressId?: string;
     totalAmount?: number;
   }) => apiPost<import('@/types').ServiceRequestWithGarage>('/service-requests', data),
   // garage endpoints

@@ -21,9 +21,10 @@ export class SmsProcessor {
       async (job) => {
         try {
           await this.twilio.sendMessage(job.data.to, job.data.message);
+          // TwilioClientService returns null (no throw) when unconfigured; don't retry infinitely.
         } catch (err) {
+          // Genuine send failure: log; do NOT retry indefinitely.
           this.logger.error(`SMS failed for ${job.data.to}: ${(err as Error).message}`);
-          await job.retry();
         }
       },
       { connection: queueConnection(this.config.get('REDIS_URL', 'redis://localhost:6379')) },

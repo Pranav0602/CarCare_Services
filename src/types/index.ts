@@ -43,7 +43,11 @@ export interface Garage {
   services?: GarageService[];
   openingHours?: string[][] | null;
   rating?: number;
+  /** GARAGE_DROPOFF (default) | MOBILE_SERVICE. */
+  fulfillmentType?: FulfillmentType;
 }
+
+export type FulfillmentType = 'GARAGE_DROPOFF' | 'MOBILE_SERVICE';
 
 export interface ServiceRequest {
   id: string;
@@ -56,6 +60,7 @@ export interface ServiceRequest {
   notes?: string | null;
   issueImages?: string[] | null;
   scheduleDate?: string | null;
+  addressId?: string | null;
   totalAmount?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -131,6 +136,68 @@ export interface AuthTokens {
   userId: string;
   role: string;
   fullName?: string;
+  /** Server also returns expiry timestamps. */
+  accessTokenExpiresAt?: string;
+  refreshTokenExpiresAt?: string;
+  /** True when verification created a brand-new account. */
+  isNewUser?: boolean;
+  /** Server-derived onboarding completeness. */
+  onboardingComplete?: boolean;
+  phone?: string;
+}
+
+/** Customer profile from `/customers/me`. */
+export interface CustomerProfile {
+  id: string;
+  phone?: string | null;
+  email?: string | null;
+  fullName: string;
+  avatarUrl?: string | null;
+  role: string;
+  isVerified: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  /** Server-derived onboarding completeness. */
+  onboardingComplete?: boolean;
+  /** Saved addresses returned with the profile. */
+  addresses?: CustomerAddress[];
+}
+
+/** Persistent customer saved address. */
+export interface CustomerAddress {
+  id: string;
+  customerId: string;
+  label: string;
+  recipientName?: string | null;
+  phone?: string | null;
+  addressLine1: string;
+  addressLine2?: string | null;
+  city: string;
+  region?: string | null;
+  postalCode?: string | null;
+  country: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  deliveryInstructions?: string | null;
+  isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateAddressInput {
+  label?: string;
+  recipientName?: string;
+  phone?: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  region?: string;
+  postalCode?: string;
+  country?: string;
+  latitude?: number;
+  longitude?: number;
+  deliveryInstructions?: string;
+  isDefault?: boolean;
 }
 
 export type UserRole = 'CUSTOMER' | 'GARAGE_OWNER' | 'ADMIN';

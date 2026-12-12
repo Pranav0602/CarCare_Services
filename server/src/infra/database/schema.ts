@@ -74,6 +74,8 @@ export const garages = pgTable('garages', {
   latitude: doublePrecision('latitude'),
   longitude: doublePrecision('longitude'),
   location: geographyPoint('location'),
+  /** GARAGE_DROPOFF (default) | MOBILE_SERVICE. Controls whether a customer service address is required. */
+  fulfillmentType: varchar('fulfillment_type', { length: 20 }).notNull().default('GARAGE_DROPOFF'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -112,10 +114,36 @@ export const serviceRequests = pgTable('service_requests', {
   notes: text('notes'),
   issueImages: text('issue_images').array(),
   scheduleDate: timestamp('schedule_date', { withTimezone: true }),
+  /** Customer service address for MOBILE_SERVICE fulfillment; null for garage drop-off. */
+  addressId: uuid('address_id').references(() => customerAddresses.id, { onDelete: 'set null' }),
   totalAmount: decimal('total_amount', { precision: 10, scale: 2 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const customerAddresses = pgTable(
+  'customer_addresses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    label: varchar('label', { length: 100 }).notNull().default('Home'),
+    recipientName: varchar('recipient_name', { length: 255 }),
+    phone: varchar('phone', { length: 20 }),
+    addressLine1: varchar('address_line1', { length: 255 }).notNull(),
+    addressLine2: varchar('address_line2', { length: 255 }),
+    city: varchar('city', { length: 100 }).notNull(),
+    region: varchar('region', { length: 100 }),
+    postalCode: varchar('postal_code', { length: 20 }),
+    country: varchar('country', { length: 100 }).notNull().default('US'),
+    latitude: doublePrecision('latitude'),
+    longitude: doublePrecision('longitude'),
+    deliveryInstructions: text('delivery_instructions'),
+    isDefault: boolean('is_default').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_customer_addresses_customer').on(t.customerId)],
+);
 
 export const quotes = pgTable('quotes', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -169,6 +197,7 @@ export type Quote = typeof quotes.$inferSelect;
 export type TrackingLog = typeof serviceTrackingLogs.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
 export type ServiceMessage = typeof serviceMessages.$inferSelect;
+export type CustomerAddress = typeof customerAddresses.$inferSelect;
 
 export type ServiceStatus = 'PENDING' | 'QUOTED' | 'ACCEPTED' | 'IN_PROGRESS' | 'READY' | 'COMPLETED' | 'CANCELLED';
 export type ServiceType = 'PACKAGE' | 'CUSTOM_DIAGNOSTIC';

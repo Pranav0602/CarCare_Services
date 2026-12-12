@@ -7,7 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Request } from 'express';
-import { AuthService, JwtPayload, TokenPair } from './auth.service';
+import { AuthService, JwtPayload, TokenPair, isOnboardingComplete } from './auth.service';
 import { LoginDto, RefreshDto, RequestOtpDto, VerifyOtpDto } from './dtos/auth-dtos';
 import { JwtAuthGuard } from '../common/guards/jwt.guard';
 import { RateLimitGuard } from '../common/guards/rate-limit.guard';
@@ -48,7 +48,7 @@ export class AuthController {
       throw new Error('User not found');
     }
     const { passwordHash, ...safe } = user;
-    return { user: safe, role: user.role };
+    return { user: { ...safe, onboardingComplete: isOnboardingComplete(user) }, role: user.role, onboardingComplete: isOnboardingComplete(user) };
   }
 
   @Post('revoke')

@@ -6,6 +6,7 @@ import { QueuesModule } from './infra/queues/queues.module';
 import { SocketsModule } from './infra/sockets/sockets.module';
 import { AuthModule } from './auth/auth.module';
 import { CustomersModule } from './customers/customers.module';
+import { AddressesModule } from './addresses/addresses.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { GaragesModule } from './garages/garages.module';
 import { ServicesModule } from './services/services.module';
@@ -27,6 +28,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     SocketsModule,
     AuthModule,
     CustomersModule,
+    AddressesModule,
     VehiclesModule,
     GaragesModule,
     ServicesModule,

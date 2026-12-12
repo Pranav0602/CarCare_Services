@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Put, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { CustomersService, UpdateProfileDto } from './customers.service';
+export { UpdateProfileDto };
 import { JwtAuthGuard } from '../common/guards/jwt.guard';
 
 @Controller('customers')
@@ -16,9 +17,7 @@ export class CustomersController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getProfile(@Req() req: Request & { user?: { sub?: string } }) {
-    const user = await this.customersService.findById(this.userId(req));
-    const { passwordHash, ...safe } = user;
-    return safe;
+    return this.customersService.getProfile(this.userId(req));
   }
 
   @Put('me')
