@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Worker } from 'bullmq';
 import { TwilioClientService } from './twilio-client.service';
 import { QUEUE_SMS, SmsJobData } from './queue.service';
-import { createWorker, queueConnection } from './worker';
+import { createWorker, formatQueueError, queueConnection } from './worker';
 
 @Injectable()
 export class SmsProcessor {
@@ -29,7 +29,7 @@ export class SmsProcessor {
       },
       { connection: queueConnection(this.config.get('REDIS_URL', 'redis://localhost:6379')) },
     );
-    this.worker.on('error', (err: Error) => this.logger.error(`SmsProcessor: ${err.message}`));
+    this.worker.on('error', (err: Error) => this.logger.error(`SmsProcessor: ${formatQueueError(err)}`));
     this.logger.log(`SmsProcessor listening on '${QUEUE_SMS}'`);
   }
 

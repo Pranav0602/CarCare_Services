@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import { queueConnection } from './worker';
+import { formatQueueError, queueConnection } from './worker';
 
 export const QUEUE_SMS = 'car-care-sms';
 export const QUEUE_PUSH_NOTIFICATIONS = 'car-care-push-notifications';
@@ -39,7 +39,7 @@ export class QueueService implements OnApplicationBootstrap {
     this.pushNotifications = new Queue(QUEUE_PUSH_NOTIFICATIONS, { connection });
     this.serviceRequestExpiry = new Queue(QUEUE_SERVICE_REQUEST_EXPIRY, { connection });
     for (const q of [this.sms, this.pushNotifications, this.serviceRequestExpiry]) {
-      q.on('error', (err) => console.error(`[bullmq:${q.name}]`, err.message));
+      q.on('error', (err) => console.error(`[bullmq:${q.name}]`, formatQueueError(err)));
     }
   }
 

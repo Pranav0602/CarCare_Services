@@ -3,7 +3,7 @@ import { Job, Worker } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
 import { QueueService, QUEUE_SERVICE_REQUEST_EXPIRY, ServiceRequestExpiryJobData } from './queue.service';
-import { createWorker, queueConnection } from './worker';
+import { createWorker, formatQueueError, queueConnection } from './worker';
 import { serviceRequests, serviceTrackingLogs } from '../database/schema';
 import { and, eq, inArray, lt } from 'drizzle-orm';
 
@@ -29,8 +29,8 @@ export class ServiceRequestExpiryProcessor implements OnModuleInit, OnApplicatio
     );
     this.sweepWorker = createWorker<void>(QUEUE_SERVICE_REQUEST_EXPIRY, async () => this.processSweep(), { connection });
 
-    this.expireWorker.on('error', (err: Error) => this.logger.error(`expire: ${err.message}`));
-    this.sweepWorker.on('error', (err: Error) => this.logger.error(`sweep: ${err.message}`));
+    this.expireWorker.on('error', (err: Error) => this.logger.error(`expire: ${formatQueueError(err)}`));
+    this.sweepWorker.on('error', (err: Error) => this.logger.error(`sweep: ${formatQueueError(err)}`));
     this.logger.log(`ServiceRequestExpiryProcessor listening on '${QUEUE_SERVICE_REQUEST_EXPIRY}'`);
   }
 
