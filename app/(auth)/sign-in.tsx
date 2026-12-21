@@ -63,8 +63,12 @@ export default function SignIn() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Ionicons name="car-sport" size={40} color="#2563EB" />
-            <Text style={styles.title}>Welcome to CarCare</Text>
+            <View style={styles.logo}>
+              <Ionicons name="car-sport" size={24} color="#FFFFFF" />
+            </View>
+            <Text style={styles.title}>
+              Welcome to Auto<Text style={styles.titleAccent}>Care</Text>
+            </Text>
             <Text style={styles.subtitle}>
               Enter your {SUPPORTED_COUNTRY_NAME} mobile number. We&apos;ll send a one-time code to verify it.{'\n'}Supported: {SUPPORTED_COUNTRY_NAME} ({SUPPORTED_COUNTRY_CODE}).
             </Text>
@@ -122,18 +126,20 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FFFFFF' },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32, gap: 10 },
-  header: { alignItems: 'center', marginBottom: 12, gap: 8 },
-  title: { fontSize: 26, fontWeight: '700', color: '#111827', textAlign: 'center' },
-  subtitle: { fontSize: 14, color: '#6B7280', textAlign: 'center', lineHeight: 20 },
-  label: { fontSize: 13, fontWeight: '600', color: '#374151', marginTop: 8 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12, overflow: 'hidden' },
+  header: { alignItems: 'center', marginBottom: 12, gap: 10 },
+  logo: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#FF5722', alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 26, fontWeight: '800', color: '#0F172A', textAlign: 'center', letterSpacing: -0.5 },
+  titleAccent: { color: '#FF5722' },
+  subtitle: { fontSize: 14, color: '#64748B', textAlign: 'center', lineHeight: 20 },
+  label: { fontSize: 12, fontWeight: '700', color: '#334155', marginTop: 8 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 16, overflow: 'hidden', backgroundColor: '#F8FAFC' },
   inputRowError: { borderColor: '#DC2626' },
-  countryBadge: { paddingHorizontal: 14, paddingVertical: 14, backgroundColor: '#F3F4F6', borderRightWidth: 1, borderRightColor: '#E5E7EB' },
-  countryText: { fontSize: 16, fontWeight: '600', color: '#374151' },
-  input: { flex: 1, paddingHorizontal: 14, paddingVertical: 14, fontSize: 16, color: '#111827' },
-  hint: { color: '#9CA3AF', fontSize: 12 },
-  validHint: { color: '#047857', fontSize: 12 },
-  success: { color: '#047857', fontSize: 13, marginTop: 4 },
+  countryBadge: { paddingHorizontal: 14, paddingVertical: 14, backgroundColor: '#F1F5F9', borderRightWidth: 1, borderRightColor: '#E2E8F0' },
+  countryText: { fontSize: 16, fontWeight: '700', color: '#334155' },
+  input: { flex: 1, paddingHorizontal: 14, paddingVertical: 14, fontSize: 16, color: '#0F172A' },
+  hint: { color: '#94A3B8', fontSize: 12 },
+  validHint: { color: '#059669', fontSize: 12 },
+  success: { color: '#059669', fontSize: 13, marginTop: 4 },
   submit: { marginTop: 12 },
   retry: { marginTop: 8 },
 });

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { OnboardingProgress, SkipButton } from '@/components/OnboardingProgress'
 import { createVehicleAndRefresh } from '@/hooks/vehicle-mutations';
 import { vehiclesApi } from '@/api/endpoints';
 import { useAuthStore } from '@/store/auth.store';
+import { colors } from '@/theme';
 
 export default function OnboardingVehicle() {
   const queryClient = useQueryClient();
@@ -20,13 +21,13 @@ export default function OnboardingVehicle() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <OnboardingProgress step={2} />
-        <Text style={styles.title}>Add your vehicle</Text>
-        <Text style={styles.subtitle}>Add a vehicle now to book faster. You can skip and add it later.</Text>
+        <Text style={styles.title}>Tell us about your ride</Text>
+        <Text style={styles.subtitle}>We&apos;ll customize service packages and pricing for your exact vehicle. You can skip and add it later.</Text>
 
         <VehicleForm
-          submitLabel="Add vehicle & continue"
+          submitLabel="Continue to Address"
           onSubmit={async (data) => {
             await createVehicleAndRefresh(queryClient, vehiclesApi, data);
             await finish('address', '/onboarding/address');
@@ -34,14 +35,14 @@ export default function OnboardingVehicle() {
         />
 
         <SkipButton label="Skip for now" onPress={() => void finish('address', '/onboarding/address')} />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { flexGrow: 1, paddingHorizontal: 24, paddingVertical: 32 },
-  title: { fontSize: 24, fontWeight: '700', color: '#111827', marginBottom: 8 },
-  subtitle: { fontSize: 14, color: '#6B7280', marginBottom: 20 },
+  safe: { flex: 1, backgroundColor: colors.surface },
+  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32 },
+  title: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, letterSpacing: -0.3 },
+  subtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 4, marginBottom: 20, lineHeight: 17 },
 });

@@ -1,0 +1,1715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoCare - Car & Bike Service Prototype</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              orange: '#FF5722',
+              orangeDark: '#E64A19',
+              blue: '#2563EB',
+              navy: '#0F172A',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Smooth custom scrollbars inside phone frame */
+    .phone-scroll::-webkit-scrollbar {
+      width: 0px;
+      height: 0px;
+    }
+    .phone-scroll {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Screen transition animations */
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(22px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes slideInUp {
+      from { opacity: 0; transform: translateY(100%); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.98); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .animate-slide-right {
+      animation: slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .animate-sheet-up {
+      animation: slideInUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.8); opacity: 0.85; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full bg-slate-950 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-800 via-slate-950 to-black flex items-center justify-center p-0 sm:p-6 font-sans text-slate-900 antialiased selection:bg-orange-100 selection:text-orange-700">
+
+  <!-- Outer Desktop Caption (hidden on mobile screens) -->
+  <div class="hidden lg:flex flex-col max-w-xs mr-12 text-slate-300 space-y-5">
+    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700 w-fit text-xs font-medium text-orange-400">
+      <span class="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></span>
+      Interactive Mobile Prototype
+    </div>
+    <h1 class="text-3xl font-extrabold text-white tracking-tight leading-tight">
+      AutoCare<br /><span class="text-orange-500">Service App</span>
+    </h1>
+    <p class="text-sm text-slate-400 leading-relaxed">
+      A user-side GoMechanic-style prototype featuring a 3-step onboarding wizard (Vehicle & Address), interactive Home dashboard, Vehicle Switcher, Service Booking bottom sheet, and Cart flow.
+    </p>
+    <div class="space-y-2.5 pt-2 border-t border-slate-800 text-xs text-slate-400">
+      <div class="flex items-center gap-2.5">
+        <span class="w-5 h-5 rounded-md bg-slate-800 text-orange-400 flex items-center justify-center font-bold">1</span>
+        Complete onboarding or tap "Use Current Location"
+      </div>
+      <div class="flex items-center gap-2.5">
+        <span class="w-5 h-5 rounded-md bg-slate-800 text-orange-400 flex items-center justify-center font-bold">2</span>
+        Switch vehicles or explore Home packages
+      </div>
+      <div class="flex items-center gap-2.5">
+        <span class="w-5 h-5 rounded-md bg-slate-800 text-orange-400 flex items-center justify-center font-bold">3</span>
+        Reset anytime from the Profile tab
+      </div>
+    </div>
+  </div>
+
+  <!-- Smartphone Frame -->
+  <div class="relative w-full h-screen sm:w-[390px] sm:h-[812px] bg-white sm:rounded-[48px] sm:shadow-[0_30px_90px_-15px_rgba(0,0,0,0.85)] sm:border-[10px] sm:border-slate-900 overflow-hidden flex flex-col">
+
+    <!-- Phone Status Bar & Notch -->
+    <div class="relative z-40 bg-white px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-semibold text-slate-800 shrink-0">
+      <span>9:41</span>
+      <!-- Dynamic Island / Notch -->
+      <div class="hidden sm:block absolute left-1/2 -translate-x-1/2 top-2 w-28 h-6 bg-slate-900 rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <i data-lucide="signal" class="w-3.5 h-3.5"></i>
+        <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+        <div class="w-5 h-2.5 border border-slate-800 rounded-[3px] p-[1px] flex items-center">
+          <div class="h-full w-3/4 bg-slate-800 rounded-[1px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App Dynamic Viewport -->
+    <div id="app" class="flex-1 overflow-hidden relative flex flex-col bg-slate-50">
+      <!-- Content injected dynamically by JS -->
+    </div>
+
+    <!-- Home Indicator Bar -->
+    <div class="hidden sm:flex justify-center py-2 bg-white shrink-0 border-t border-slate-100">
+      <div class="w-32 h-1 rounded-full bg-slate-300"></div>
+    </div>
+
+    <!-- Modal / Bottom Sheet Container -->
+    <div id="sheet-overlay" class="hidden absolute inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex flex-col justify-end">
+      <div id="sheet-backdrop" class="flex-1"></div>
+      <div id="sheet-content" class="bg-white rounded-t-3xl max-h-[85%] overflow-y-auto phone-scroll shadow-2xl animate-sheet-up"></div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden absolute top-14 left-4 right-4 z-[60] pointer-events-none flex justify-center">
+      <div id="toast-inner" class="bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-fade-in"></div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // APPLICATION DATA & STATE
+    // ==========================================
+    const CAR_BRANDS = [
+      { name: 'Tata', short: 'T', color: 'bg-blue-600' },
+      { name: 'Maruti Suzuki', short: 'MS', color: 'bg-indigo-600' },
+      { name: 'Hyundai', short: 'H', color: 'bg-sky-600' },
+      { name: 'Honda', short: 'HO', color: 'bg-red-600' },
+      { name: 'Mahindra', short: 'M', color: 'bg-slate-800' },
+      { name: 'Toyota', short: 'TY', color: 'bg-rose-600' }
+    ];
+
+    const BIKE_BRANDS = [
+      { name: 'Hero', short: 'HR', color: 'bg-red-600' },
+      { name: 'Honda', short: 'HD', color: 'bg-rose-600' },
+      { name: 'Royal Enfield', short: 'RE', color: 'bg-slate-900' },
+      { name: 'Bajaj', short: 'BJ', color: 'bg-blue-700' },
+      { name: 'TVS', short: 'TV', color: 'bg-indigo-600' },
+      { name: 'Yamaha', short: 'YM', color: 'bg-sky-700' }
+    ];
+
+    const SERVICES = [
+      { id: 'periodic', title: 'Periodic Service', icon: 'wrench', color: 'bg-orange-50 text-orange-600', badge: 'Popular' },
+      { id: 'ac', title: 'AC Service & Repair', icon: 'wind', color: 'bg-sky-50 text-sky-600' },
+      { id: 'batteries', title: 'Batteries', icon: 'battery-charging', color: 'bg-emerald-50 text-emerald-600' },
+      { id: 'tyres', title: 'Tyres & Wheel Care', icon: 'circle-dot', color: 'bg-slate-100 text-slate-700' },
+      { id: 'denting', title: 'Denting & Painting', icon: 'spray-can', color: 'bg-purple-50 text-purple-600' },
+      { id: 'wash', title: 'Car Wash & Detailing', icon: 'sparkles', color: 'bg-blue-50 text-blue-600' },
+      { id: 'windshield', title: 'Windshield & Glass', icon: 'shield', color: 'bg-teal-50 text-teal-600' },
+      { id: 'rsa', title: 'Emergency RSA', icon: 'phone-call', color: 'bg-rose-50 text-rose-600', badge: '24x7' },
+    ];
+
+    const PACKAGES = [
+      {
+        id: 'pkg-standard',
+        title: 'Standard Service',
+        subtitle: 'Every 10,000 Kms or 6 Months',
+        price: 1549,
+        originalPrice: 4499,
+        requiresParts: true,
+        partsCost: 1450,
+        partsLabel: 'OEM Engine Oil, Oil & Air Filters (6-mo warranty)',
+        duration: '4 Hrs Taken',
+        warranty: '1000 Kms / 1 Month Warranty',
+        rating: '4.8',
+        reviews: '12.4k',
+        points: ['Engine Oil Replacement', 'Oil & Air Filter Cleaning', 'Coolant Top Up', 'Interior Vacuuming', 'Car Wash & Tyre Polish'],
+        tag: 'Best Seller'
+      },
+      {
+        id: 'pkg-comprehensive',
+        title: 'Comprehensive Service',
+        subtitle: 'Every 20,000 Kms or 12 Months',
+        price: 2499,
+        originalPrice: 6999,
+        requiresParts: true,
+        partsCost: 2300,
+        partsLabel: 'OEM Filters, Coolant, Brake Fluid & Spark Plugs',
+        duration: '6 Hrs Taken',
+        warranty: '1000 Kms / 1 Month Warranty',
+        rating: '4.9',
+        reviews: '8.1k',
+        points: ['Everything in Standard Service', 'AC Filter & Fuel Filter', 'Brake Pads Inspection', 'Wheel Alignment & Balancing', 'Full Body Wax Polish'],
+        tag: 'Recommended'
+      },
+      {
+        id: 'pkg-wash',
+        title: 'Express Doorstep Wash',
+        subtitle: 'Foam wash at your location',
+        price: 599,
+        originalPrice: 899,
+        requiresParts: false,
+        partsCost: 0,
+        partsLabel: '',
+        duration: '45 Mins',
+        warranty: 'Spotless Guarantee',
+        rating: '4.7',
+        reviews: '19.2k',
+        points: ['High-Pressure Foam Wash', 'Dashboard & Console Polish', 'Interior Deep Vacuuming', 'Tyre Dressing & Glass Clean'],
+        tag: 'Doorstep'
+      },
+      {
+        id: 'pkg-ac',
+        title: 'High Performance AC',
+        subtitle: 'Complete cooling restoration',
+        price: 999,
+        originalPrice: 2800,
+        requiresParts: true,
+        partsCost: 900,
+        partsLabel: 'AC Gas Refill (600g) & Cabin Air Filter',
+        duration: '3 Hrs Taken',
+        warranty: '6 Months Warranty',
+        rating: '4.8',
+        reviews: '5.3k',
+        points: ['AC Gas Refill (Up to 600g)', 'Condenser Cleaning', 'AC Filter Replacement', 'Cooling Coil Inspection'],
+        tag: 'Summer Pick'
+      }
+    ];
+
+    const initialState = () => ({
+      view: 'onboarding', // 'onboarding' | 'main' | 'tracking'
+      onboardingStep: 1, // 1 | 2 | 3
+      activeTab: 'home', // 'home' | 'bookings' | 'vehicles' | 'profile'
+      searchQuery: '',
+      // Parts selection draft inside package bottom sheet
+      partsDraft: {
+        choice: 'garage', // 'own' | 'garage'
+        note: ''
+      },
+      // Live tracking state
+      trackingBookingId: null,
+      trackingProgress: 0.25, // 0 to 1 along route
+      trackingTimer: null,
+      // Onboarding form draft
+      draftVehicle: {
+        type: 'Car', // 'Car' | 'Bike'
+        brand: 'Tata',
+        model: 'Nexon',
+        fuel: 'Petrol',
+        regNo: 'MH 12 AB 4567',
+        year: '2023'
+      },
+      draftAddress: {
+        houseNo: '',
+        building: '',
+        area: '',
+        city: 'Pune',
+        pincode: '',
+        label: 'Home' // 'Home' | 'Office' | 'Other'
+      },
+      user: {
+        name: 'Rohan Sharma',
+        phone: '+91 98765 43210'
+      },
+      // Saved data
+      vehicles: [],
+      activeVehicleId: null,
+      address: null,
+      cart: [],
+      bookings: [
+        {
+          id: 'AC-84920',
+          service: 'Express Doorstep Wash',
+          vehicle: 'Tata Nexon',
+          date: '14 Dec 2026',
+          status: 'Completed',
+          price: 599,
+          partsChoice: 'none',
+          partsNote: '',
+          mechanic: {
+            name: 'Rajesh Kulkarni',
+            rating: '4.9',
+            hub: 'AutoCare Hub - Baner',
+            vehicleNo: 'MH 12 QK 4412'
+          }
+        }
+      ]
+    });
+
+    let state = initialState();
+
+    // ==========================================
+    // UTILITY HELPERS
+    // ==========================================
+    function formatINR(num) {
+      return '₹' + num.toLocaleString('en-IN');
+    }
+
+    let toastTimer;
+    function showToast(msg, icon = 'check-circle-2') {
+      const toast = document.getElementById('toast');
+      const inner = document.getElementById('toast-inner');
+      inner.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 text-orange-400 shrink-0"></i><span>${msg}</span>`;
+      toast.classList.remove('hidden');
+      lucide.createIcons();
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    function openSheet(html) {
+      const overlay = document.getElementById('sheet-overlay');
+      const content = document.getElementById('sheet-content');
+      content.innerHTML = html;
+      overlay.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet-overlay').classList.add('hidden');
+    }
+
+    document.getElementById('sheet-backdrop').addEventListener('click', closeSheet);
+
+    function getActiveVehicle() {
+      return state.vehicles.find(v => v.id === state.activeVehicleId) || state.vehicles[0] || {
+        type: 'Car', brand: 'Tata', model: 'Nexon', fuel: 'Petrol', regNo: 'MH 12 AB 4567', year: '2023'
+      };
+    }
+
+    // ==========================================
+    // RENDER ENTRYPOINT
+    // ==========================================
+    function render() {
+      const app = document.getElementById('app');
+      if (state.view === 'onboarding') {
+        app.innerHTML = renderOnboarding();
+      } else if (state.view === 'tracking') {
+        app.innerHTML = renderTrackingScreen();
+      } else {
+        app.innerHTML = renderMainApp();
+      }
+      lucide.createIcons();
+      bindEvents();
+    }
+
+    // ==========================================
+    // ONBOARDING VIEWS
+    // ==========================================
+    function renderOnboarding() {
+      const step = state.onboardingStep;
+      const progressPct = (step / 3) * 100;
+
+      return `
+        <div class="flex flex-col h-full bg-white">
+          <!-- Onboarding Header -->
+          <div class="px-5 pt-3 pb-3 border-b border-slate-100 shrink-0">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center shadow-sm shadow-orange-200">
+                  <i data-lucide="car-front" class="w-4 h-4 text-white"></i>
+                </div>
+                <span class="font-extrabold text-base tracking-tight text-slate-900">Auto<span class="text-orange-500">Care</span></span>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">Step ${step} of 3</span>
+            </div>
+            <!-- Progress Bar -->
+            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-orange-500 rounded-full transition-all duration-300" style="width: ${progressPct}%"></div>
+            </div>
+          </div>
+
+          <!-- Scrollable Step Content -->
+          <div class="flex-1 overflow-y-auto phone-scroll px-5 py-5 animate-slide-right">
+            ${step === 1 ? renderStep1Vehicle() : ''}
+            ${step === 2 ? renderStep2Address() : ''}
+            ${step === 3 ? renderStep3Summary() : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStep1Vehicle() {
+      const v = state.draftVehicle;
+      const brands = v.type === 'Car' ? CAR_BRANDS : BIKE_BRANDS;
+      const fuels = v.type === 'Car' ? ['Petrol', 'Diesel', 'CNG', 'EV'] : ['Petrol', 'EV'];
+
+      return `
+        <div class="space-y-5 pb-6">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">Tell us about your ride</h2>
+            <p class="text-xs text-slate-500 mt-1">We'll customize service packages and pricing for your exact vehicle.</p>
+          </div>
+
+          <!-- Vehicle Type Toggle Pills -->
+          <div>
+            <label class="text-xs font-semibold text-slate-700 mb-2 block">Vehicle Type</label>
+            <div class="grid grid-cols-2 gap-2.5 p-1 bg-slate-100 rounded-2xl">
+              <button type="button" data-action="set-type" data-val="Car"
+                class="flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${v.type === 'Car' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">
+                <i data-lucide="car" class="w-4 h-4 ${v.type === 'Car' ? 'text-orange-500' : ''}"></i> Car
+              </button>
+              <button type="button" data-action="set-type" data-val="Bike"
+                class="flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${v.type === 'Bike' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">
+                <i data-lucide="bike" class="w-4 h-4 ${v.type === 'Bike' ? 'text-orange-500' : ''}"></i> Bike
+              </button>
+            </div>
+          </div>
+
+          <!-- Brand Cards -->
+          <div>
+            <label class="text-xs font-semibold text-slate-700 mb-2 block">Select Brand</label>
+            <div class="grid grid-cols-3 gap-2">
+              ${brands.map(b => {
+                const active = v.brand === b.name;
+                return `
+                  <button type="button" data-action="set-brand" data-val="${b.name}"
+                    class="flex flex-col items-center justify-center p-2.5 rounded-2xl border-2 transition-all ${active ? 'border-orange-500 bg-orange-50/60 shadow-sm' : 'border-slate-100 bg-white hover:border-slate-200'}">
+                    <div class="w-8 h-8 rounded-full ${b.color} text-white text-[11px] font-bold flex items-center justify-center mb-1.5 shadow-sm">
+                      ${b.short}
+                    </div>
+                    <span class="text-[11px] font-semibold text-slate-800 text-center leading-tight">${b.name}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Model & Year -->
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="col-span-2">
+              <label class="text-xs font-semibold text-slate-700 mb-1.5 block">Model Name *</label>
+              <input id="inp-model" type="text" value="${v.model}" placeholder="${v.type === 'Car' ? 'e.g. Nexon, Swift, Creta' : 'e.g. Classic 350, Activa'}"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-700 mb-1.5 block">Year</label>
+              <input id="inp-year" type="number" value="${v.year}" placeholder="2023" min="1995" max="2026"
+                class="w-full px-3 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+            </div>
+          </div>
+
+          <!-- Fuel Type -->
+          <div>
+            <label class="text-xs font-semibold text-slate-700 mb-2 block">Fuel Type</label>
+            <div class="flex flex-wrap gap-2">
+              ${fuels.map(f => {
+                const active = v.fuel === f;
+                return `
+                  <button type="button" data-action="set-fuel" data-val="${f}"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${active ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                    ${f}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Registration Number -->
+          <div>
+            <label class="text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
+              <span>Registration Number</span>
+              <span class="text-[10px] font-medium text-slate-400">Optional</span>
+            </label>
+            <input id="inp-reg" type="text" value="${v.regNo}" placeholder="MH 12 XX 1234"
+              class="w-full px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+          </div>
+
+          <button type="button" id="btn-step1-next"
+            class="w-full mt-2 py-3.5 bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white text-sm font-bold rounded-2xl shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 transition-all">
+            Continue to Address
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderStep2Address() {
+      const a = state.draftAddress;
+      const labels = [
+        { name: 'Home', icon: 'home' },
+        { name: 'Office', icon: 'briefcase' },
+        { name: 'Other', icon: 'map-pin' }
+      ];
+
+      return `
+        <div class="space-y-4 pb-6">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">Where should we come?</h2>
+            <p class="text-xs text-slate-500 mt-1">Used for doorstep wash, inspections, or free pickup & drop.</p>
+          </div>
+
+          <!-- Simulated GPS Button -->
+          <button type="button" id="btn-use-location"
+            class="w-full flex items-center justify-between px-4 py-3 bg-blue-50 hover:bg-blue-100/80 border border-blue-200/80 rounded-2xl transition-all active:scale-[0.99]">
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
+                <i data-lucide="crosshair" class="w-4 h-4"></i>
+              </div>
+              <div class="text-left">
+                <p class="text-xs font-bold text-blue-900">Use Current Location</p>
+                <p class="text-[11px] text-blue-600">Auto-fill Kothrud, Pune (411038)</p>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-blue-600"></i>
+          </button>
+
+          <!-- House & Building -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-700 mb-1.5 block">Flat / House No. *</label>
+              <input id="inp-house" type="text" value="${a.houseNo}" placeholder="e.g. A-402"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-700 mb-1.5 block">Building / Society</label>
+              <input id="inp-building" type="text" value="${a.building}" placeholder="e.g. Green Park"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+            </div>
+          </div>
+
+          <!-- Area / Landmark -->
+          <div>
+            <label class="text-xs font-semibold text-slate-700 mb-1.5 block">Area / Landmark *</label>
+            <input id="inp-area" type="text" value="${a.area}" placeholder="e.g. Near Karve Statue, Kothrud"
+              class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+          </div>
+
+          <!-- City & Pincode -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-700 mb-1.5 block">City</label>
+              <input id="inp-city" type="text" value="${a.city}" placeholder="Pune"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-700 mb-1.5 block">Pincode *</label>
+              <input id="inp-pincode" type="text" maxlength="6" value="${a.pincode}" placeholder="411038"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all" />
+            </div>
+          </div>
+
+          <!-- Label Pills -->
+          <div>
+            <label class="text-xs font-semibold text-slate-700 mb-2 block">Save Address As</label>
+            <div class="flex gap-2">
+              ${labels.map(l => {
+                const active = a.label === l.name;
+                return `
+                  <button type="button" data-action="set-addr-label" data-val="${l.name}"
+                    class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold border transition-all ${active ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                    <i data-lucide="${l.icon}" class="w-3.5 h-3.5"></i> ${l.name}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Navigation Buttons -->
+          <div class="flex gap-2.5 pt-2">
+            <button type="button" id="btn-step2-back"
+              class="px-5 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold rounded-2xl transition-all flex items-center justify-center">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <button type="button" id="btn-step2-next"
+              class="flex-1 py-3.5 bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white text-sm font-bold rounded-2xl shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 transition-all">
+              Review & Confirm
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStep3Summary() {
+      const v = state.draftVehicle;
+      const a = state.draftAddress;
+
+      return `
+        <div class="space-y-4 pb-6">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">You're all set!</h2>
+            <p class="text-xs text-slate-500 mt-1">Review your details below to unlock personalized service pricing.</p>
+          </div>
+
+          <!-- Vehicle Summary Card -->
+          <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Your ${v.type}</span>
+              <button type="button" data-action="edit-step" data-val="1" class="text-[11px] font-bold text-orange-600 hover:underline">Edit</button>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0">
+                <i data-lucide="${v.type === 'Car' ? 'car' : 'bike'}" class="w-5 h-5"></i>
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="text-sm font-extrabold text-slate-900 truncate">${v.brand} ${v.model}</h3>
+                <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                  <span class="px-2 py-0.5 bg-white border border-slate-200 text-slate-700 rounded-md text-[10px] font-bold">${v.fuel}</span>
+                  ${v.year ? `<span class="px-2 py-0.5 bg-white border border-slate-200 text-slate-700 rounded-md text-[10px] font-bold">${v.year}</span>` : ''}
+                  ${v.regNo ? `<span class="px-2 py-0.5 bg-slate-900 text-white rounded-md text-[10px] font-bold uppercase tracking-wide">${v.regNo}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Address Summary Card -->
+          <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Service Address • ${a.label}</span>
+              <button type="button" data-action="edit-step" data-val="2" class="text-[11px] font-bold text-orange-600 hover:underline">Edit</button>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="map-pin" class="w-4 h-4"></i>
+              </div>
+              <p class="text-xs text-slate-700 font-medium leading-relaxed">
+                ${a.houseNo ? a.houseNo + ', ' : ''}${a.building ? a.building + ', ' : ''}${a.area}, ${a.city} - ${a.pincode}
+              </p>
+            </div>
+          </div>
+
+          <!-- Quick Contact Info -->
+          <div class="p-4 bg-white border border-slate-200 rounded-2xl space-y-3">
+            <p class="text-xs font-bold text-slate-800">Contact Details</p>
+            <div class="space-y-2.5">
+              <input id="inp-user-name" type="text" value="${state.user.name}" placeholder="Your Full Name"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition-all" />
+              <input id="inp-user-phone" type="tel" value="${state.user.phone}" placeholder="+91 98765 43210"
+                class="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition-all" />
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button type="button" id="btn-step3-back"
+              class="px-5 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold rounded-2xl transition-all flex items-center justify-center">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <button type="button" id="btn-finish-onboarding"
+              class="flex-1 py-3.5 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 active:scale-[0.98] text-white text-sm font-bold rounded-2xl shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2 transition-all">
+              Get Started
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // MAIN APP SHELL & TABS
+    // ==========================================
+    function renderMainApp() {
+      const cartCount = state.cart.length;
+      const cartTotal = state.cart.reduce((sum, item) => sum + item.price, 0);
+
+      return `
+        <div class="flex flex-col h-full bg-slate-50 relative">
+          <!-- Scrollable Tab Body -->
+          <div class="flex-1 overflow-y-auto phone-scroll pb-20">
+            ${state.activeTab === 'home' ? renderHomeTab() : ''}
+            ${state.activeTab === 'bookings' ? renderBookingsTab() : ''}
+            ${state.activeTab === 'vehicles' ? renderVehiclesTab() : ''}
+            ${state.activeTab === 'profile' ? renderProfileTab() : ''}
+          </div>
+
+          <!-- Floating Cart Bar (when items in cart) -->
+          ${cartCount > 0 ? `
+            <div class="absolute bottom-[70px] left-3 right-3 z-20 animate-fade-in">
+              <button type="button" id="btn-open-cart"
+                class="w-full bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl shadow-slate-900/30 flex items-center justify-between active:scale-[0.99] transition-all">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-6 h-6 rounded-lg bg-orange-500 text-[11px] font-extrabold flex items-center justify-center">${cartCount}</span>
+                  <div class="text-left">
+                    <p class="text-[11px] font-semibold text-slate-300 leading-none">Estimated Total</p>
+                    <p class="text-sm font-extrabold mt-0.5">${formatINR(cartTotal)}</p>
+                  </div>
+                </div>
+                <span class="flex items-center gap-1 text-xs font-bold text-orange-400">
+                  View Cart <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </span>
+              </button>
+            </div>
+          ` : ''}
+
+          <!-- Bottom Navigation Bar -->
+          <nav class="absolute bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-100 px-3 py-2 flex items-center justify-around">
+            ${[
+              { id: 'home', label: 'Home', icon: 'home' },
+              { id: 'bookings', label: 'Bookings', icon: 'calendar-check' },
+              { id: 'vehicles', label: 'Vehicles', icon: 'car' },
+              { id: 'profile', label: 'Profile', icon: 'user' }
+            ].map(tab => {
+              const active = state.activeTab === tab.id;
+              return `
+                <button type="button" data-action="switch-tab" data-val="${tab.id}"
+                  class="flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition-all ${active ? 'text-orange-500' : 'text-slate-400 hover:text-slate-600'}">
+                  <i data-lucide="${tab.icon}" class="w-5 h-5 ${active ? 'stroke-[2.5]' : ''}"></i>
+                  <span class="text-[10px] font-bold">${tab.label}</span>
+                </button>
+              `;
+            }).join('')}
+          </nav>
+        </div>
+      `;
+    }
+
+    function renderHomeTab() {
+      const v = getActiveVehicle();
+      const a = state.address || { area: 'Kothrud', city: 'Pune', label: 'Home' };
+      const q = state.searchQuery.toLowerCase();
+
+      const filteredServices = q
+        ? SERVICES.filter(s => s.title.toLowerCase().includes(q))
+        : SERVICES;
+
+      const filteredPackages = q
+        ? PACKAGES.filter(p => p.title.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q))
+        : PACKAGES;
+
+      return `
+        <!-- Top Sticky Header -->
+        <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md px-4 pt-3 pb-3 border-b border-slate-100">
+          <div class="flex items-center justify-between gap-2">
+            <!-- Address Button -->
+            <button type="button" id="btn-address-sheet" class="flex items-start gap-2 min-w-0 text-left group">
+              <div class="w-8 h-8 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="map-pin" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1">
+                  <span class="text-xs font-extrabold text-slate-900">${a.label}</span>
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 group-hover:text-orange-500 transition-colors"></i>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate max-w-[140px]">${a.area}, ${a.city}</p>
+              </div>
+            </button>
+
+            <!-- Vehicle Switcher Pill -->
+            <button type="button" id="btn-vehicle-sheet"
+              class="flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 bg-slate-900 text-white rounded-full shadow-sm active:scale-95 transition-all shrink-0 max-w-[155px]">
+              <i data-lucide="${v.type === 'Car' ? 'car' : 'bike'}" class="w-3.5 h-3.5 text-orange-400 shrink-0"></i>
+              <span class="text-[11px] font-bold truncate">${v.brand} ${v.model}</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400 shrink-0"></i>
+            </button>
+          </div>
+
+          <!-- Search Bar -->
+          <div class="relative mt-3">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="inp-search" type="text" value="${state.searchQuery}" placeholder="Search AC service, oil change, car wash..."
+              class="w-full pl-10 pr-4 py-2.5 bg-slate-100/90 border border-transparent focus:border-orange-500 focus:bg-white rounded-2xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20 transition-all" />
+          </div>
+        </header>
+
+        <div class="px-4 py-4 space-y-5 animate-fade-in">
+          <!-- Hero Promo Banner -->
+          ${!q ? `
+            <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 p-5 text-white shadow-lg shadow-slate-900/15">
+              <div class="absolute -right-6 -top-6 w-32 h-32 rounded-full bg-orange-500/25 blur-2xl"></div>
+              <div class="absolute right-3 bottom-3 opacity-20">
+                <i data-lucide="wrench" class="w-20 h-20 text-white"></i>
+              </div>
+              <div class="relative z-10 max-w-[78%]">
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-orange-500 text-[10px] font-extrabold uppercase tracking-wider mb-2">Up to 40% Off</span>
+                <h2 class="text-lg font-extrabold leading-snug">Periodic ${v.type} Service</h2>
+                <p class="text-[11px] text-slate-300 mt-1 leading-relaxed">Free pickup & drop • Genuine spares • 1-month warranty</p>
+                <button type="button" data-action="view-package" data-val="pkg-standard"
+                  class="mt-3.5 px-4 py-2 bg-white text-slate-900 hover:bg-orange-50 text-xs font-extrabold rounded-xl shadow-sm active:scale-95 transition-all inline-flex items-center gap-1.5">
+                  Book Now <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-orange-500"></i>
+                </button>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Services Grid -->
+          <section>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-extrabold text-slate-900">Popular Services</h3>
+              <span class="text-[11px] font-semibold text-orange-600">For ${v.brand}</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2.5">
+              ${filteredServices.map(s => `
+                <button type="button" data-action="service-click" data-val="${s.title}"
+                  class="relative flex flex-col items-center text-center group active:scale-95 transition-transform">
+                  ${s.badge ? `<span class="absolute -top-1.5 right-0 z-10 px-1.5 py-0.2 bg-orange-500 text-white text-[8px] font-extrabold rounded-full shadow-sm">${s.badge}</span>` : ''}
+                  <div class="w-full aspect-square rounded-2xl ${s.color} border border-white shadow-sm flex items-center justify-center mb-1.5 group-hover:shadow-md transition-shadow">
+                    <i data-lucide="${s.icon}" class="w-5 h-5"></i>
+                  </div>
+                  <span class="text-[10px] font-semibold text-slate-700 leading-tight line-clamp-2">${s.title}</span>
+                </button>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- Recommended Packages -->
+          <section class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-900">Recommended Packages</h3>
+              <span class="text-[11px] font-medium text-slate-400">${filteredPackages.length} plans</span>
+            </div>
+
+            <div class="space-y-3">
+              ${filteredPackages.map(pkg => {
+                const inCart = state.cart.some(item => item.id === pkg.id);
+                return `
+                  <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 mb-1">
+                          <span class="px-2 py-0.5 rounded-md bg-orange-50 text-orange-600 text-[9px] font-extrabold uppercase">${pkg.tag}</span>
+                          <span class="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-600">
+                            <i data-lucide="star" class="w-3 h-3 fill-amber-400 text-amber-400"></i> ${pkg.rating}
+                          </span>
+                        </div>
+                        <h4 class="text-sm font-extrabold text-slate-900">${pkg.title}</h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">${pkg.subtitle} • ${pkg.duration}</p>
+                      </div>
+                      <button type="button" data-action="view-package" data-val="${pkg.id}" class="text-[11px] font-bold text-blue-600 shrink-0 mt-1">
+                        Details
+                      </button>
+                    </div>
+
+                    <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-slate-100">
+                      <div class="flex items-baseline gap-1.5">
+                        <span class="text-base font-extrabold text-slate-900">${formatINR(pkg.price + (pkg.requiresParts ? pkg.partsCost : 0))}</span>
+                        <span class="text-[11px] text-slate-400 line-through">${formatINR(pkg.originalPrice)}</span>
+                        ${pkg.requiresParts ? `<span class="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">Parts incl.</span>` : ''}
+                      </div>
+                      <button type="button" data-action="view-package" data-val="${pkg.id}"
+                        class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all active:scale-95 ${inCart ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-orange-500 hover:bg-orange-600 text-white shadow-sm shadow-orange-500/20'}">
+                        ${inCart ? '✓ Added' : 'Select'}
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderBookingsTab() {
+      return `
+        <div class="p-4 space-y-4 animate-fade-in">
+          <h2 class="text-lg font-extrabold text-slate-900 pt-1">My Bookings</h2>
+          ${state.bookings.length === 0 ? `
+            <div class="bg-white rounded-3xl p-8 text-center border border-slate-100">
+              <i data-lucide="calendar-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+              <p class="text-sm font-bold text-slate-700">No bookings yet</p>
+              <p class="text-xs text-slate-400 mt-1">Book a service from the Home tab.</p>
+            </div>
+          ` : state.bookings.map(b => `
+            <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-slate-400">ID: ${b.id}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${b.status === 'Completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}">${b.status}</span>
+              </div>
+              <div>
+                <h4 class="text-sm font-extrabold text-slate-900">${b.service}</h4>
+                <p class="text-xs text-slate-500 mt-0.5">${b.vehicle} • ${b.date}</p>
+                ${b.partsChoice === 'own' ? `<p class="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md w-fit mt-1.5">Customer bringing own parts</p>` : ''}
+                ${b.partsChoice === 'garage' ? `<p class="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md w-fit mt-1.5">Garage bringing OEM parts</p>` : ''}
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                <span class="text-sm font-extrabold text-slate-900">${formatINR(b.price)}</span>
+                ${b.status === 'Scheduled' || b.status === 'On the Way' ? `
+                  <button type="button" data-action="track-booking" data-val="${b.id}"
+                    class="px-3 py-1.5 bg-slate-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 active:scale-95 transition-all">
+                    <i data-lucide="navigation" class="w-3.5 h-3.5 text-orange-400"></i> Track Mechanic
+                  </button>
+                ` : `
+                  <button type="button" data-action="switch-tab" data-val="home" class="text-xs font-bold text-orange-600">Book Again</button>
+                `}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderVehiclesTab() {
+      return `
+        <div class="p-4 space-y-4 animate-fade-in">
+          <div class="flex items-center justify-between pt-1">
+            <h2 class="text-lg font-extrabold text-slate-900">My Garage</h2>
+            <button type="button" id="btn-add-vehicle-tab" class="px-3 py-1.5 bg-orange-50 text-orange-600 rounded-xl text-xs font-bold flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add
+            </button>
+          </div>
+          <div class="space-y-3">
+            ${state.vehicles.map(v => {
+              const active = v.id === state.activeVehicleId;
+              return `
+                <button type="button" data-action="select-vehicle" data-val="${v.id}"
+                  class="w-full text-left bg-white rounded-2xl p-4 border-2 transition-all ${active ? 'border-orange-500 shadow-sm' : 'border-slate-100'}">
+                  <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl ${active ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-600'} flex items-center justify-center shrink-0">
+                      <i data-lucide="${v.type === 'Car' ? 'car' : 'bike'}" class="w-5 h-5"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center justify-between">
+                        <h4 class="text-sm font-extrabold text-slate-900 truncate">${v.brand} ${v.model}</h4>
+                        ${active ? '<span class="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">Active</span>' : ''}
+                      </div>
+                      <p class="text-[11px] text-slate-500 mt-0.5">${v.fuel} • ${v.year || 'N/A'} ${v.regNo ? '• ' + v.regNo : ''}</p>
+                    </div>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProfileTab() {
+      const a = state.address || { houseNo: '', area: 'Kothrud', city: 'Pune', pincode: '411038', label: 'Home' };
+      return `
+        <div class="p-4 space-y-4 animate-fade-in">
+          <div class="bg-slate-900 text-white rounded-3xl p-5 flex items-center gap-3.5 shadow-lg">
+            <div class="w-14 h-14 rounded-2xl bg-orange-500 flex items-center justify-center text-xl font-extrabold shrink-0">
+              ${(state.user.name || 'U').charAt(0).toUpperCase()}
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-base font-extrabold truncate">${state.user.name || 'AutoCare User'}</h3>
+              <p class="text-xs text-slate-300 mt-0.5">${state.user.phone || '+91 98765 43210'}</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="map-pin" class="w-4 h-4 text-orange-500"></i> Saved Address (${a.label})
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              ${a.houseNo ? a.houseNo + ', ' : ''}${a.building ? a.building + ', ' : ''}${a.area}, ${a.city} - ${a.pincode}
+            </p>
+          </div>
+
+          <div class="bg-white rounded-2xl divide-y divide-slate-100 border border-slate-100 overflow-hidden">
+            <button type="button" data-action="toast-msg" data-val="24x7 Support Chat opened" class="w-full px-4 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              <span class="flex items-center gap-2.5"><i data-lucide="headphones" class="w-4 h-4 text-slate-400"></i> Help & Support</span>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
+            </button>
+            <button type="button" data-action="toast-msg" data-val="AutoCare Wallet: ₹500 Bonus" class="w-full px-4 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              <span class="flex items-center gap-2.5"><i data-lucide="wallet" class="w-4 h-4 text-slate-400"></i> AutoCare Money</span>
+              <span class="text-[11px] font-bold text-emerald-600">₹500</span>
+            </button>
+            <button type="button" id="btn-reset-onboarding" class="w-full px-4 py-3.5 flex items-center justify-between text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors">
+              <span class="flex items-center gap-2.5"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset Onboarding Flow</span>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-rose-300"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // BOTTOM SHEETS
+    // ==========================================
+    function openVehicleSheet() {
+      openSheet(`
+        <div class="p-5 space-y-4">
+          <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto -mt-1"></div>
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Switch Vehicle</h3>
+            <button type="button" id="sheet-add-new-vehicle" class="text-xs font-bold text-orange-600 flex items-center gap-1">+ Add New</button>
+          </div>
+          <div class="space-y-2.5">
+            ${state.vehicles.map(v => {
+              const active = v.id === state.activeVehicleId;
+              return `
+                <button type="button" data-sheet-vehicle="${v.id}"
+                  class="w-full text-left p-3.5 rounded-2xl border-2 flex items-center gap-3 transition-all ${active ? 'border-orange-500 bg-orange-50/40' : 'border-slate-100 bg-white'}">
+                  <div class="w-10 h-10 rounded-xl ${active ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-600'} flex items-center justify-center">
+                    <i data-lucide="${v.type === 'Car' ? 'car' : 'bike'}" class="w-5 h-5"></i>
+                  </div>
+                  <div class="flex-1">
+                    <p class="text-sm font-bold text-slate-900">${v.brand} ${v.model}</p>
+                    <p class="text-[11px] text-slate-500">${v.fuel} ${v.regNo ? '• ' + v.regNo : ''}</p>
+                  </div>
+                  ${active ? '<i data-lucide="check-circle-2" class="w-5 h-5 text-orange-500"></i>' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+
+      document.querySelectorAll('[data-sheet-vehicle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeVehicleId = btn.dataset.sheetVehicle;
+          closeSheet();
+          showToast('Active vehicle updated');
+          render();
+        });
+      });
+
+      document.getElementById('sheet-add-new-vehicle')?.addEventListener('click', () => {
+        const sample = {
+          id: 'veh-' + Date.now(),
+          type: 'Bike',
+          brand: 'Royal Enfield',
+          model: 'Classic 350',
+          fuel: 'Petrol',
+          regNo: 'MH 12 RE 9090',
+          year: '2024'
+        };
+        state.vehicles.push(sample);
+        state.activeVehicleId = sample.id;
+        closeSheet();
+        showToast('Added Royal Enfield Classic 350');
+        render();
+      });
+    }
+
+    function openPackageSheet(pkgId) {
+      const pkg = PACKAGES.find(p => p.id === pkgId);
+      if (!pkg) return;
+      const inCart = state.cart.some(item => item.id === pkg.id);
+      const isOwn = state.partsDraft.choice === 'own';
+      const activePrice = pkg.requiresParts ? (isOwn ? pkg.price : pkg.price + pkg.partsCost) : pkg.price;
+
+      openSheet(`
+        <div class="p-5 space-y-4">
+          <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto -mt-1"></div>
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-600 text-[10px] font-extrabold uppercase">${pkg.tag}</span>
+            <h3 class="text-lg font-extrabold text-slate-900 mt-1.5">${pkg.title}</h3>
+            <p class="text-xs text-slate-500">${pkg.subtitle} • ${pkg.duration}</p>
+          </div>
+
+          ${pkg.requiresParts ? `
+            <!-- Parts Selection Flow -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-extrabold text-slate-900">Do you have your own parts?</p>
+                <span class="text-[10px] font-semibold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">Parts Required</span>
+              </div>
+
+              <!-- Option A: Own Parts -->
+              <button type="button" data-parts-choice="own"
+                class="w-full text-left p-3.5 rounded-2xl border-2 transition-all ${isOwn ? 'border-orange-500 bg-orange-50/40' : 'border-slate-100 bg-white'}">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-2.5">
+                    <div class="w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0 ${isOwn ? 'border-orange-500' : 'border-slate-300'}">
+                      ${isOwn ? '<div class="w-2 h-2 rounded-full bg-orange-500"></div>' : ''}
+                    </div>
+                    <div>
+                      <p class="text-xs font-extrabold text-slate-900">I have my own parts</p>
+                      <p class="text-[11px] text-slate-500 mt-0.5">Labor-only price. Mechanic will verify compatibility on arrival.</p>
+                    </div>
+                  </div>
+                  <span class="text-xs font-extrabold text-emerald-600 shrink-0">₹0 Parts</span>
+                </div>
+                ${isOwn ? `
+                  <div class="mt-2.5 pl-6">
+                    <input id="inp-parts-note" type="text" value="${state.partsDraft.note}" placeholder="Optional: Brand / part notes (e.g. Motul 5W30)"
+                      class="w-full px-3 py-2 text-[11px] font-medium bg-white border border-orange-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30" />
+                  </div>
+                ` : ''}
+              </button>
+
+              <!-- Option B: Garage Brings Genuine Parts -->
+              <button type="button" data-parts-choice="garage"
+                class="w-full text-left p-3.5 rounded-2xl border-2 transition-all ${!isOwn ? 'border-orange-500 bg-orange-50/40' : 'border-slate-100 bg-white'}">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-2.5">
+                    <div class="w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0 ${!isOwn ? 'border-orange-500' : 'border-slate-300'}">
+                      ${!isOwn ? '<div class="w-2 h-2 rounded-full bg-orange-500"></div>' : ''}
+                    </div>
+                    <div>
+                      <p class="text-xs font-extrabold text-slate-900">Garage will bring genuine parts</p>
+                      <p class="text-[11px] text-slate-500 mt-0.5">${pkg.partsLabel}</p>
+                    </div>
+                  </div>
+                  <span class="text-xs font-extrabold text-slate-900 shrink-0">+${formatINR(pkg.partsCost)}</span>
+                </div>
+              </button>
+            </div>
+          ` : `
+            <div class="flex items-center gap-2 px-3 py-2 bg-emerald-50 border border-emerald-100 rounded-xl text-[11px] font-semibold text-emerald-700">
+              <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+              No new parts required for this service
+            </div>
+          `}
+
+          <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+            <p class="text-xs font-bold text-slate-800">What's Included</p>
+            ${pkg.points.map(pt => `
+              <div class="flex items-center gap-2 text-xs text-slate-600">
+                <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-500 shrink-0"></i> ${pt}
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between pt-2">
+            <div>
+              <p class="text-[10px] text-slate-400 font-semibold">${pkg.requiresParts && isOwn ? 'Labor-Only Total' : 'Total Price'}</p>
+              <div class="flex items-baseline gap-1.5">
+                <span class="text-lg font-extrabold text-slate-900">${formatINR(activePrice)}</span>
+                <span class="text-xs text-slate-400 line-through">${formatINR(pkg.originalPrice)}</span>
+              </div>
+            </div>
+            <button type="button" id="sheet-toggle-cart"
+              class="px-6 py-3 rounded-2xl text-sm font-bold text-white ${inCart ? 'bg-slate-800' : 'bg-orange-500 shadow-lg shadow-orange-500/25'}">
+              ${inCart ? 'Remove from Cart' : 'Add to Cart'}
+            </button>
+          </div>
+        </div>
+      `);
+
+      document.querySelectorAll('[data-parts-choice]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          if (e.target.id === 'inp-parts-note') return;
+          state.partsDraft.choice = btn.dataset.partsChoice;
+          openPackageSheet(pkgId);
+        });
+      });
+
+      document.getElementById('inp-parts-note')?.addEventListener('input', e => {
+        state.partsDraft.note = e.target.value;
+      });
+
+      document.getElementById('sheet-toggle-cart')?.addEventListener('click', () => {
+        toggleCartItem(pkg.id, true);
+        closeSheet();
+      });
+    }
+
+    function openCartSheet() {
+      const total = state.cart.reduce((s, i) => s + i.price, 0);
+      openSheet(`
+        <div class="p-5 space-y-4">
+          <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto -mt-1"></div>
+          <h3 class="text-base font-extrabold text-slate-900">Your Service Cart</h3>
+          <div class="space-y-2.5">
+            ${state.cart.map(item => `
+              <div class="flex items-center justify-between p-3 bg-slate-50 rounded-2xl">
+                <div>
+                  <p class="text-xs font-bold text-slate-900">${item.title}</p>
+                  <p class="text-[11px] text-slate-500">${formatINR(item.price)} ${item.partsChoice === 'own' ? '• Own Parts' : (item.partsChoice === 'garage' ? '• Incl. OEM Parts' : '')}</p>
+                </div>
+                <button type="button" data-remove-cart="${item.id}" class="text-xs font-bold text-rose-500">Remove</button>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+            <span class="text-xs font-bold text-slate-600">Total Payable</span>
+            <span class="text-lg font-extrabold text-slate-900">${formatINR(total)}</span>
+          </div>
+          <button type="button" id="btn-confirm-booking"
+            class="w-full py-3.5 bg-orange-500 hover:bg-orange-600 text-white text-sm font-extrabold rounded-2xl shadow-lg shadow-orange-500/25">
+            Confirm Booking & Track Mechanic
+          </button>
+        </div>
+      `);
+
+      document.querySelectorAll('[data-remove-cart]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          toggleCartItem(btn.dataset.removeCart);
+          if (state.cart.length === 0) closeSheet();
+          else openCartSheet();
+        });
+      });
+
+      document.getElementById('btn-confirm-booking')?.addEventListener('click', () => {
+        const v = getActiveVehicle();
+        const firstPartsItem = state.cart.find(i => i.requiresParts);
+        const newId = 'AC-' + Math.floor(10000 + Math.random() * 90000);
+        state.bookings.unshift({
+          id: newId,
+          service: state.cart.map(i => i.title).join(', '),
+          vehicle: `${v.brand} ${v.model}`,
+          date: 'Today, Arriving Soon',
+          status: 'On the Way',
+          price: total,
+          partsChoice: firstPartsItem ? firstPartsItem.partsChoice : 'none',
+          partsNote: firstPartsItem ? (firstPartsItem.partsNote || '') : '',
+          mechanic: {
+            name: 'Rajesh Kulkarni',
+            rating: '4.9',
+            hub: 'AutoCare Hub - Baner',
+            vehicleNo: 'MH 12 QK 4412'
+          }
+        });
+        state.cart = [];
+        state.trackingBookingId = newId;
+        state.trackingProgress = 0.22;
+        state.view = 'tracking';
+        closeSheet();
+        showToast('Booking confirmed! Live tracking started.');
+        render();
+      });
+    }
+
+    function toggleCartItem(pkgId, fromSheet = false) {
+      const idx = state.cart.findIndex(i => i.id === pkgId);
+      if (idx > -1) {
+        state.cart.splice(idx, 1);
+        showToast('Removed from cart', 'trash-2');
+      } else {
+        const pkg = PACKAGES.find(p => p.id === pkgId);
+        if (pkg) {
+          const isOwn = fromSheet && state.partsDraft.choice === 'own';
+          const finalPrice = pkg.requiresParts ? (isOwn ? pkg.price : pkg.price + pkg.partsCost) : pkg.price;
+          state.cart.push({
+            ...pkg,
+            price: finalPrice,
+            partsChoice: pkg.requiresParts ? (isOwn ? 'own' : 'garage') : 'none',
+            partsNote: isOwn ? state.partsDraft.note : ''
+          });
+          showToast(`${pkg.title} added!`);
+        }
+      }
+      render();
+    }
+
+    // ==========================================
+    // LIVE GOOGLE MAPS-STYLE TRACKING SCREEN
+    // ==========================================
+    const ROUTE_POINTS = [
+      { x: 68, y: 82 },   // Garage: AutoCare Hub - Baner
+      { x: 118, y: 120 },
+      { x: 158, y: 175 },
+      { x: 222, y: 206 },
+      { x: 268, y: 256 },
+      { x: 306, y: 312 }  // Customer location
+    ];
+
+    function getPointOnRoute(t) {
+      const totalSegs = ROUTE_POINTS.length - 1;
+      const clamped = Math.max(0, Math.min(1, t));
+      const scaled = clamped * totalSegs;
+      const idx = Math.min(Math.floor(scaled), totalSegs - 1);
+      const localT = scaled - idx;
+      const p1 = ROUTE_POINTS[idx];
+      const p2 = ROUTE_POINTS[idx + 1];
+      return {
+        x: p1.x + (p2.x - p1.x) * localT,
+        y: p1.y + (p2.y - p1.y) * localT
+      };
+    }
+
+    function renderTrackingScreen() {
+      const booking = state.bookings.find(b => b.id === state.trackingBookingId) || state.bookings[0];
+      const mech = booking?.mechanic || {
+        name: 'Rajesh Kulkarni', rating: '4.9', hub: 'AutoCare Hub - Baner', vehicleNo: 'MH 12 QK 4412'
+      };
+      const a = state.address || { area: 'Kothrud', city: 'Pune', label: 'Home' };
+      const pos = getPointOnRoute(state.trackingProgress);
+      const etaMins = Math.max(1, Math.round((1 - state.trackingProgress) * 18));
+      const distKm = Math.max(0.1, ((1 - state.trackingProgress) * 4.8)).toFixed(1);
+      const arrived = state.trackingProgress >= 0.99;
+
+      const polyString = ROUTE_POINTS.map(p => `${p.x},${p.y}`).join(' ');
+      const stepIdx = arrived ? 3 : (state.trackingProgress > 0.15 ? 2 : 1);
+
+      return `
+        <div class="relative flex flex-col h-full bg-[#e8eef3] overflow-hidden">
+          <!-- Crisp Simulated Google Maps SVG -->
+          <div class="relative flex-1 w-full overflow-hidden">
+            <svg viewBox="0 0 390 430" class="w-full h-full object-cover" xmlns="http://www.w3.org/2000/svg">
+              <!-- Base Map Background -->
+              <rect width="390" height="430" fill="#eef1f4" />
+              <!-- Green Park Blocks -->
+              <rect x="20" y="140" width="95" height="75" rx="14" fill="#d3ebd3" />
+              <rect x="255" y="45" width="110" height="90" rx="16" fill="#d3ebd3" />
+              <rect x="35" y="295" width="130" height="80" rx="16" fill="#d8eed8" />
+              <!-- River / Canal Strip -->
+              <path d="M-10,250 Q120,230 210,285 T410,330" fill="none" stroke="#c8e1f5" stroke-width="18" />
+              <!-- Road Grid -->
+              <path d="M0,85 L390,115 M0,190 L390,175 M0,310 L390,295 M90,0 L110,430 M205,0 L215,430 M315,0 L295,430" stroke="#ffffff" stroke-width="10" />
+              <path d="M0,85 L390,115 M0,190 L390,175 M0,310 L390,295 M90,0 L110,430 M205,0 L215,430 M315,0 L295,430" stroke="#dde3ea" stroke-width="1.5" fill="none" />
+              <!-- Area / Road Labels -->
+              <text x="128" y="80" fill="#64748b" font-size="10" font-weight="700" font-family="Inter, sans-serif">Baner Rd</text>
+              <text x="268" y="95" fill="#4f7d58" font-size="9" font-weight="700" font-family="Inter, sans-serif">Aundh Park</text>
+              <text x="150" y="168" fill="#64748b" font-size="9.5" font-weight="700" font-family="Inter, sans-serif">Wakad - Pashan Link</text>
+              <text x="58" y="340" fill="#4f7d58" font-size="9" font-weight="700" font-family="Inter, sans-serif">Prabhat Rd</text>
+              <text x="232" y="342" fill="#334155" font-size="9.5" font-weight="800" font-family="Inter, sans-serif">${a.area.split(',')[0]}</text>
+
+              <!-- Glowing Route Polyline -->
+              <polyline points="${polyString}" fill="none" stroke="#93c5fd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />
+              <polyline points="${polyString}" fill="none" stroke="#2563EB" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 0" />
+
+              <!-- Garage Origin Pin -->
+              <g transform="translate(68, 82)">
+                <circle r="11" fill="#0F172A" stroke="#fff" stroke-width="2.5" />
+                <text y="3.5" text-anchor="middle" fill="#FF5722" font-size="9" font-weight="800" font-family="Inter, sans-serif">H</text>
+              </g>
+
+              <!-- Customer Destination Pin (Pulsing) -->
+              <g transform="translate(306, 312)">
+                <circle r="14" fill="#2563EB" opacity="0.25" class="animate-pulse-ring" />
+                <circle r="9" fill="#EF4444" stroke="#fff" stroke-width="2.5" />
+                <circle r="3" fill="#fff" />
+              </g>
+
+              <!-- Animated Mechanic Marker -->
+              <g transform="translate(${pos.x}, ${pos.y})" style="transition: transform 0.6s linear;">
+                <circle r="16" fill="#FF5722" stroke="#ffffff" stroke-width="3" />
+                <circle r="16" fill="#FF5722" opacity="0.28" class="animate-pulse-ring" />
+                <text y="4" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="Inter, sans-serif">🛵</text>
+              </g>
+            </svg>
+
+            <!-- Floating Top Bar: Back + Live ETA Pill -->
+            <div class="absolute top-3 left-3 right-3 flex items-center gap-2 z-10">
+              <button type="button" id="btn-tracking-back"
+                class="w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-slate-800 active:scale-95 transition-all shrink-0">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              </button>
+              <div class="flex-1 bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between">
+                <div>
+                  <p class="text-[10px] font-bold text-orange-400 uppercase tracking-wider leading-none">
+                    ${arrived ? 'Mechanic Arrived' : 'Live Tracking'}
+                  </p>
+                  <p class="text-xs font-extrabold mt-0.5">
+                    ${arrived ? 'At your doorstep' : `Arriving in ${etaMins} mins • ${distKm} km away`}
+                  </p>
+                </div>
+                <span class="w-2.5 h-2.5 rounded-full ${arrived ? 'bg-emerald-400' : 'bg-orange-400 animate-pulse'}"></span>
+              </div>
+            </div>
+
+            <!-- Google Maps API Ready Watermark & Zoom Controls -->
+            <div class="absolute bottom-4 left-3 z-10 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur border border-slate-200 shadow-sm text-[9px] font-bold text-slate-600 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Google Maps API Ready
+            </div>
+
+            <div class="absolute bottom-4 right-3 z-10 flex flex-col gap-1.5">
+              <button type="button" id="btn-sim-move"
+                class="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[10px] font-extrabold shadow-md active:scale-95 transition-all flex items-center gap-1">
+                <i data-lucide="play" class="w-3 h-3"></i> ${arrived ? 'Replay' : 'Simulate Move'}
+              </button>
+              <div class="flex flex-col bg-white rounded-xl shadow-md border border-slate-100 overflow-hidden self-end">
+                <button type="button" data-action="toast-msg" data-val="Zoomed in" class="w-8 h-7 flex items-center justify-center text-slate-700 hover:bg-slate-50 border-b border-slate-100 text-sm font-bold">+</button>
+                <button type="button" data-action="toast-msg" data-val="Zoomed out" class="w-8 h-7 flex items-center justify-center text-slate-700 hover:bg-slate-50 text-sm font-bold">−</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Draggable-style Bottom Tracking Sheet -->
+          <div class="bg-white rounded-t-3xl shadow-[0_-10px_35px_rgba(15,23,42,0.12)] px-5 pt-3 pb-5 space-y-4 shrink-0 z-20">
+            <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto"></div>
+
+            <!-- Mechanic Profile Row -->
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 text-white flex items-center justify-center font-extrabold text-base shrink-0 shadow-sm">
+                RK
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <h4 class="text-sm font-extrabold text-slate-900 truncate">${mech.name}</h4>
+                  <span class="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-md">
+                    ★ ${mech.rating}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate">${mech.hub} • ${mech.vehicleNo}</p>
+              </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-action="toast-msg" data-val="Calling ${mech.name}..."
+                class="py-2.5 bg-emerald-50 text-emerald-700 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+                <i data-lucide="phone" class="w-3.5 h-3.5"></i> Call
+              </button>
+              <button type="button" data-action="toast-msg" data-val="Chat opened with ${mech.name}"
+                class="py-2.5 bg-blue-50 text-blue-700 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+                <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Chat
+              </button>
+              <button type="button" id="btn-view-parts-choice"
+                class="py-2.5 bg-slate-100 text-slate-800 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+                <i data-lucide="package" class="w-3.5 h-3.5 text-orange-500"></i> Parts
+              </button>
+            </div>
+
+            <!-- Step-by-Step Live Status -->
+            <div class="pt-1">
+              <div class="flex items-center justify-between text-[9px] font-bold text-slate-400">
+                ${['Confirmed', booking?.partsChoice === 'own' ? 'Own Parts' : 'Parts Packed', 'On the Way', 'Arrived'].map((label, i) => `
+                  <div class="flex flex-col items-center gap-1.5 flex-1">
+                    <div class="w-5 h-5 rounded-full flex items-center justify-center text-[9px] ${i <= stepIdx ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-400'}">
+                      ${i < stepIdx ? '✓' : (i + 1)}
+                    </div>
+                    <span class="text-center leading-tight ${i <= stepIdx ? 'text-slate-900' : 'text-slate-400'}">${label}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openCartSheet() {
+      const total = state.cart.reduce((s, i) => s + i.price, 0);
+      openSheet(`
+        <div class="p-5 space-y-4">
+          <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto -mt-1"></div>
+          <h3 class="text-base font-extrabold text-slate-900">Your Service Cart</h3>
+          <div class="space-y-2.5">
+            ${state.cart.map(item => `
+              <div class="flex items-center justify-between p-3 bg-slate-50 rounded-2xl">
+                <div>
+                  <p class="text-xs font-bold text-slate-900">${item.title}</p>
+                  <p class="text-[11px] text-slate-500">${formatINR(item.price)}</p>
+                </div>
+                <button type="button" data-remove-cart="${item.id}" class="text-xs font-bold text-rose-500">Remove</button>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+            <span class="text-xs font-bold text-slate-600">Total Payable</span>
+            <span class="text-lg font-extrabold text-slate-900">${formatINR(total)}</span>
+          </div>
+          <button type="button" id="btn-confirm-booking"
+            class="w-full py-3.5 bg-orange-500 hover:bg-orange-600 text-white text-sm font-extrabold rounded-2xl shadow-lg shadow-orange-500/25">
+            Confirm Booking
+          </button>
+        </div>
+      `);
+
+      document.querySelectorAll('[data-remove-cart]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          toggleCartItem(btn.dataset.removeCart);
+          if (state.cart.length === 0) closeSheet();
+          else openCartSheet();
+        });
+      });
+
+      document.getElementById('btn-confirm-booking')?.addEventListener('click', () => {
+        const v = getActiveVehicle();
+        state.bookings.unshift({
+          id: 'AC-' + Math.floor(10000 + Math.random() * 90000),
+          service: state.cart.map(i => i.title).join(', '),
+          vehicle: `${v.brand} ${v.model}`,
+          date: 'Tomorrow, 10:00 AM',
+          status: 'Scheduled',
+          price: total
+        });
+        state.cart = [];
+        state.activeTab = 'bookings';
+        closeSheet();
+        showToast('Booking confirmed! Mechanic assigned.');
+        render();
+      });
+    }
+
+    function toggleCartItem(pkgId) {
+      const idx = state.cart.findIndex(i => i.id === pkgId);
+      if (idx > -1) {
+        state.cart.splice(idx, 1);
+        showToast('Removed from cart', 'trash-2');
+      } else {
+        const pkg = PACKAGES.find(p => p.id === pkgId);
+        if (pkg) {
+          state.cart.push(pkg);
+          showToast(`${pkg.title} added!`);
+        }
+      }
+      render();
+    }
+
+    // ==========================================
+    // EVENT BINDING
+    // ==========================================
+    function bindEvents() {
+      // Step 1 Events
+      document.querySelectorAll('[data-action="set-type"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.draftVehicle.type = btn.dataset.val;
+          state.draftVehicle.brand = btn.dataset.val === 'Car' ? 'Tata' : 'Royal Enfield';
+          state.draftVehicle.model = btn.dataset.val === 'Car' ? 'Nexon' : 'Classic 350';
+          state.draftVehicle.fuel = 'Petrol';
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-action="set-brand"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.draftVehicle.brand = btn.dataset.val;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-action="set-fuel"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.draftVehicle.fuel = btn.dataset.val;
+          render();
+        });
+      });
+
+      document.getElementById('inp-model')?.addEventListener('input', e => state.draftVehicle.model = e.target.value);
+      document.getElementById('inp-year')?.addEventListener('input', e => state.draftVehicle.year = e.target.value);
+      document.getElementById('inp-reg')?.addEventListener('input', e => state.draftVehicle.regNo = e.target.value.toUpperCase());
+
+      document.getElementById('btn-step1-next')?.addEventListener('click', () => {
+        if (!state.draftVehicle.model.trim()) {
+          showToast('Please enter your vehicle model', 'alert-circle');
+          return;
+        }
+        state.onboardingStep = 2;
+        render();
+      });
+
+      // Step 2 Events
+      document.getElementById('btn-use-location')?.addEventListener('click', () => {
+        state.draftAddress = {
+          houseNo: 'B-304',
+          building: 'Skyline Residency',
+          area: 'Kothrud, Paud Road',
+          city: 'Pune',
+          pincode: '411038',
+          label: state.draftAddress.label || 'Home'
+        };
+        showToast('Location auto-filled for Pune!');
+        render();
+      });
+
+      document.getElementById('inp-house')?.addEventListener('input', e => state.draftAddress.houseNo = e.target.value);
+      document.getElementById('inp-building')?.addEventListener('input', e => state.draftAddress.building = e.target.value);
+      document.getElementById('inp-area')?.addEventListener('input', e => state.draftAddress.area = e.target.value);
+      document.getElementById('inp-city')?.addEventListener('input', e => state.draftAddress.city = e.target.value);
+      document.getElementById('inp-pincode')?.addEventListener('input', e => state.draftAddress.pincode = e.target.value);
+
+      document.querySelectorAll('[data-action="set-addr-label"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.draftAddress.label = btn.dataset.val;
+          render();
+        });
+      });
+
+      document.getElementById('btn-step2-back')?.addEventListener('click', () => {
+        state.onboardingStep = 1;
+        render();
+      });
+
+      document.getElementById('btn-step2-next')?.addEventListener('click', () => {
+        if (!state.draftAddress.area.trim() || !state.draftAddress.pincode.trim()) {
+          showToast('Enter area & pincode or tap Use Current Location', 'alert-circle');
+          return;
+        }
+        state.onboardingStep = 3;
+        render();
+      });
+
+      // Step 3 Events
+      document.querySelectorAll('[data-action="edit-step"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.onboardingStep = Number(btn.dataset.val);
+          render();
+        });
+      });
+
+      document.getElementById('inp-user-name')?.addEventListener('input', e => state.user.name = e.target.value);
+      document.getElementById('inp-user-phone')?.addEventListener('input', e => state.user.phone = e.target.value);
+
+      document.getElementById('btn-step3-back')?.addEventListener('click', () => {
+        state.onboardingStep = 2;
+        render();
+      });
+
+      document.getElementById('btn-finish-onboarding')?.addEventListener('click', () => {
+        const newVehicle = { id: 'veh-1', ...state.draftVehicle };
+        state.vehicles = [newVehicle];
+        state.activeVehicleId = newVehicle.id;
+        state.address = { ...state.draftAddress };
+        state.view = 'main';
+        state.activeTab = 'home';
+        showToast('Welcome to AutoCare!');
+        render();
+      });
+
+      // Main App Events
+      document.querySelectorAll('[data-action="switch-tab"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.val;
+          render();
+        });
+      });
+
+      document.getElementById('btn-vehicle-sheet')?.addEventListener('click', openVehicleSheet);
+      document.getElementById('btn-address-sheet')?.addEventListener('click', () => {
+        showToast(`Active address: ${state.address?.area}, ${state.address?.city}`, 'map-pin');
+      });
+
+      const searchInput = document.getElementById('inp-search');
+      if (searchInput) {
+        searchInput.addEventListener('input', e => {
+          state.searchQuery = e.target.value;
+          const pos = e.target.selectionStart;
+          render();
+          const newInput = document.getElementById('inp-search');
+          if (newInput) {
+            newInput.focus();
+            newInput.setSelectionRange(pos, pos);
+          }
+        });
+      }
+
+      document.querySelectorAll('[data-action="service-click"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          showToast(`Showing packages for ${btn.dataset.val}`, 'wrench');
+        });
+      });
+
+      document.querySelectorAll('[data-action="view-package"]').forEach(btn => {
+        btn.addEventListener('click', () => openPackageSheet(btn.dataset.val));
+      });
+
+      document.querySelectorAll('[data-action="toggle-cart"]').forEach(btn => {
+        btn.addEventListener('click', () => toggleCartItem(btn.dataset.val));
+      });
+
+      document.getElementById('btn-open-cart')?.addEventListener('click', openCartSheet);
+
+      document.querySelectorAll('[data-action="select-vehicle"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeVehicleId = btn.dataset.val;
+          showToast('Active vehicle switched');
+          render();
+        });
+      });
+
+      document.getElementById('btn-add-vehicle-tab')?.addEventListener('click', () => {
+        const sample = {
+          id: 'veh-' + Date.now(),
+          type: 'Car',
+          brand: 'Hyundai',
+          model: 'Creta',
+          fuel: 'Diesel',
+          regNo: 'MH 12 CR 2025',
+          year: '2024'
+        };
+        state.vehicles.push(sample);
+        state.activeVehicleId = sample.id;
+        showToast('Added Hyundai Creta');
+        render();
+      });
+
+      document.querySelectorAll('[data-action="toast-msg"]').forEach(btn => {
+        btn.addEventListener('click', () => showToast(btn.dataset.val, 'info'));
+      });
+
+      document.querySelectorAll('[data-action="track-booking"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.trackingBookingId = btn.dataset.val;
+          state.view = 'tracking';
+          render();
+        });
+      });
+
+      document.getElementById('btn-tracking-back')?.addEventListener('click', () => {
+        if (state.trackingTimer) {
+          clearInterval(state.trackingTimer);
+          state.trackingTimer = null;
+        }
+        state.view = 'main';
+        state.activeTab = 'bookings';
+        render();
+      });
+
+      document.getElementById('btn-sim-move')?.addEventListener('click', () => {
+        if (state.trackingTimer) clearInterval(state.trackingTimer);
+        if (state.trackingProgress >= 0.99) state.trackingProgress = 0;
+        state.trackingTimer = setInterval(() => {
+          state.trackingProgress = Math.min(1, state.trackingProgress + 0.14);
+          render();
+          if (state.trackingProgress >= 1) {
+            clearInterval(state.trackingTimer);
+            state.trackingTimer = null;
+            showToast('Mechanic has arrived at your address!');
+          }
+        }, 650);
+      });
+
+      document.getElementById('btn-view-parts-choice')?.addEventListener('click', () => {
+        const booking = state.bookings.find(b => b.id === state.trackingBookingId) || state.bookings[0];
+        const msg = booking?.partsChoice === 'own'
+          ? `Own Parts selected${booking.partsNote ? ': ' + booking.partsNote : ''}`
+          : (booking?.partsChoice === 'garage' ? 'Garage is bringing genuine OEM parts' : 'No new parts required for this service');
+        showToast(msg, 'package');
+      });
+
+      document.getElementById('btn-reset-onboarding')?.addEventListener('click', () => {
+        state = initialState();
+        showToast('Onboarding restarted', 'rotate-ccw');
+        render();
+      });
+    }
+
+    // Boot app
+    render();
+  </script>
+</body>
+</html>

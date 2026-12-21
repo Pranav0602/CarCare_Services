@@ -2,3 +2,11 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css";
 @import "nativewind/theme";
+
+@theme {
+  --color-brand-orange: #ff5722;
+  --color-brand-orange-dark: #e64a19;
+  --color-brand-blue: #2563eb;
+  --color-brand-navy: #0f172a;
+  --font-sans: Inter, sans-serif;
+}

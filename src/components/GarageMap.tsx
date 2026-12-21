@@ -42,7 +42,7 @@ export function GarageMap({ userLocation, garages, selectedGarageId, onPressGara
         key="user"
         coordinate={{ latitude: userLocation.latitude, longitude: userLocation.longitude }}
         title="Your location"
-        pinColor="#2563EB"
+        pinColor="#FF5722"
       />
       {garages.map((garage) => (
         <Marker
@@ -53,7 +53,7 @@ export function GarageMap({ userLocation, garages, selectedGarageId, onPressGara
           }}
           title={garage.name}
           description={formatMoney(garage.services?.find((s) => s.basePrice != null)?.basePrice ?? null)}
-          pinColor={selectedGarageId === garage.id ? '#047857' : '#DC2626'}
+          pinColor={selectedGarageId === garage.id ? '#059669' : '#0F172A'}
           onPress={onMarkerPress(garage)}
         >
           <Callout tooltip>
@@ -78,5 +78,5 @@ const styles = StyleSheet.create({
   callout: { padding: 8, minWidth: 140 },
   calloutTitle: { fontSize: 14, fontWeight: '700', color: '#111827' },
   calloutSub: { fontSize: 12, color: '#6B7280', marginTop: 2 },
-  calloutPrice: { fontSize: 13, fontWeight: '600', color: '#2563EB', marginTop: 2 },
+  calloutPrice: { fontSize: 13, fontWeight: '700', color: '#E64A19', marginTop: 2 },
 });

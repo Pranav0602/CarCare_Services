@@ -1,7 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SERVICE_STAGES, STATUS_LABELS, ServiceStage } from '@/constants/services';
 import { formatDateTime } from '@/utils/formatters';
 import type { ServiceRequest } from '@/types';
+import { colors } from '@/theme';
 
 interface ServiceTimelineProps {
   status: ServiceRequest['status'];
@@ -32,11 +34,15 @@ export function ServiceTimeline({ status, createdAt }: ServiceTimelineProps) {
             : index < current
               ? 'completed'
               : 'pending';
+        const done = state === 'completed' || (state === 'active' && index < current);
         return (
           <View key={stage.key} style={styles.stepRow}>
             <View style={styles.markerWrap}>
-              <View style={[styles.marker, styles[`marker_${state}`]]} />
-              {index !== SERVICE_STAGES.length - 1 ? <View style={[styles.line, styles[`line_${state}`]]} /> : null}
+              <View style={[styles.marker, styles[`marker_${state}`]]}>
+                {done ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}
+                {state === 'active' ? <View style={styles.markerDot} /> : null}
+              </View>
+              {index !== SERVICE_STAGES.length - 1 ? <View style={[styles.line, state === 'completed' || state === 'active' ? styles.lineDone : styles.linePending]} /> : null}
             </View>
             <View style={styles.textWrap}>
               <Text style={[styles.stageTitle, styles[`title_${state}`]]}>{stage.label}</Text>
@@ -53,40 +59,33 @@ export function ServiceTimeline({ status, createdAt }: ServiceTimelineProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 12, paddingBottom: 8 },
+  container: { gap: 4, paddingBottom: 4 },
   stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  markerWrap: { alignItems: 'center', width: 24 },
+  markerWrap: { alignItems: 'center', width: 28 },
   marker: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-    marginTop: 6,
-    backgroundColor: '#D1D5DB',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  line: {
-    width: 2,
-    height: 26,
-    marginTop: 6,
-    borderRadius: 2,
-    backgroundColor: '#D1D5DB',
-    alignSelf: 'center',
-  },
-  textWrap: { flex: 1, gap: 2 },
-  stageTitle: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
-  title_active: { color: '#111827' },
-  title_completed: { color: '#111827', fontWeight: '700' },
-  stageDesc: { fontSize: 12, color: '#9CA3AF', lineHeight: 16 },
-  stageTime: { fontSize: 11, color: '#047857' },
-  cancelled: { fontSize: 12, color: '#DC2626' },
-  statusBadge: { fontSize: 12, fontWeight: '700', color: '#2563EB', textAlign: 'right', alignSelf: 'flex-end' },
-  marker_completed: { backgroundColor: '#047857' },
-  marker_active: { backgroundColor: '#2563EB' },
-  marker_cancelled: { backgroundColor: '#DC2626' },
-  marker_pending: { backgroundColor: '#D1D5DB' },
-  line_completed: { backgroundColor: '#047857' },
-  line_active: { backgroundColor: '#2563EB' },
-  line_cancelled: { backgroundColor: '#DC2626' },
-  line_pending: { backgroundColor: '#D1D5DB' },
-  title_pending: { color: '#9CA3AF' },
-  title_cancelled: { color: '#DC2626' },
+  markerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
+  line: { width: 2, height: 26, borderRadius: 1 },
+  lineDone: { backgroundColor: colors.brandOrange },
+  linePending: { backgroundColor: colors.border },
+  textWrap: { flex: 1, gap: 2, paddingBottom: 10 },
+  stageTitle: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  title_active: { color: colors.textPrimary, fontWeight: '800' },
+  title_completed: { color: colors.textPrimary, fontWeight: '700' },
+  stageDesc: { fontSize: 11, color: colors.textMuted, lineHeight: 15 },
+  stageTime: { fontSize: 11, fontWeight: '600', color: colors.brandOrangeDark },
+  cancelled: { fontSize: 12, color: colors.danger },
+  statusBadge: { fontSize: 11, fontWeight: '800', color: colors.brandOrangeDark, textTransform: 'uppercase', letterSpacing: 0.4, alignSelf: 'flex-end' },
+  marker_completed: { backgroundColor: colors.brandOrange },
+  marker_active: { backgroundColor: colors.brandOrange },
+  marker_cancelled: { backgroundColor: colors.danger },
+  marker_pending: { backgroundColor: colors.surfaceMuted },
+  title_pending: { color: colors.textMuted },
+  title_cancelled: { color: colors.danger },
 });

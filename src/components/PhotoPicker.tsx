@@ -70,12 +70,12 @@ export function PhotoPicker({ assets, onChange, label = 'Upload photos', max = 4
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  label: { fontSize: 14, fontWeight: '600', color: '#374151' },
+  label: { fontSize: 12, fontWeight: '700', color: '#334155' },
   row: { flexDirection: 'row', gap: 8, paddingRight: 8 },
   thumbWrap: { width: 90, height: 90, borderRadius: 12, overflow: 'hidden' },
   thumb: { flex: 1, width: 90, height: 90 },
   removeWrap: { position: 'absolute', top: 2, right: 2 },
   remove: { color: '#FFFFFF', backgroundColor: '#DC2626', width: 24, height: 24, borderRadius: 999, textAlign: 'center', fontSize: 12 },
-  addBox: { width: 90, height: 90, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  addBox: { width: 90, height: 90, borderWidth: 2, borderColor: '#FF5722', borderStyle: 'dashed', borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF8F4' },
   hint: { fontSize: 12, color: '#6B7280' },
 });

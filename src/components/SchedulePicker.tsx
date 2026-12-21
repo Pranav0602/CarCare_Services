@@ -99,9 +99,9 @@ function nextHour(): Date {
 
 const styles = StyleSheet.create({
   container: { gap: 6 },
-  pickerButton: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#FFFFFF' },
-  pickerText: { fontSize: 14, color: '#111827' },
+  pickerButton: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#F8FAFC' },
+  pickerText: { fontSize: 13, fontWeight: '500', color: '#0F172A' },
   error: { color: '#DC2626', fontSize: 12 },
-  clear: { color: '#2563EB', fontSize: 12 },
-  hint: { color: '#9CA3AF', fontSize: 11 },
+  clear: { color: '#E64A19', fontSize: 12, fontWeight: '700' },
+  hint: { color: '#94A3B8', fontSize: 11 },
 });

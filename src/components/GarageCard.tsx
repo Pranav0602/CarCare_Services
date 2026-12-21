@@ -1,7 +1,9 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { formatDistance, formatMoney } from '@/utils/formatters';
 import type { Garage } from '@/types';
+import { colors, radius, cardShadow } from '@/theme';
 
 interface GarageCardProps {
   garage: Garage;
@@ -20,16 +22,32 @@ export function GarageCard({ garage }: GarageCardProps) {
           params: { garageId: garage.id, garageName: garage.name },
         });
       }}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={`Book at ${garage.name}`}
     >
       <View style={styles.header}>
-        <Text style={styles.name}>{garage.name}</Text>
+        <Text style={styles.name} numberOfLines={1}>
+          {garage.name}
+        </Text>
         {garage.isVerified ? <Text style={styles.verifiedBadge}>Verified</Text> : null}
       </View>
-      {garage.address ? <Text style={styles.meta}>{garage.address}</Text> : null}
-      {distance ? (
+      {garage.address ? (
         <View style={styles.metaRow}>
-          <Text style={styles.distance}>{distance} away</Text>
-          {garage.totalReviews ? <Text style={styles.rating}>&#9733; {garage.ratingAvg ?? '0'} ({garage.totalReviews})</Text> : null}
+          <Ionicons name="location-outline" size={12} color={colors.textMuted} />
+          <Text style={styles.meta} numberOfLines={1}>
+            {garage.address}
+          </Text>
+        </View>
+      ) : null}
+      {distance || garage.totalReviews ? (
+        <View style={styles.metaRow}>
+          {distance ? <Text style={styles.distance}>{distance} away</Text> : null}
+          {garage.totalReviews ? (
+            <Text style={styles.rating}>
+              <Ionicons name="star" size={11} color={colors.amber} /> {garage.ratingAvg ?? '0'} ({garage.totalReviews})
+            </Text>
+          ) : null}
         </View>
       ) : null}
       {price ? <Text style={styles.price}>from {formatMoney(price)}</Text> : null}
@@ -39,20 +57,30 @@ export function GarageCard({ garage }: GarageCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 14,
+    borderColor: colors.borderLight,
+    borderRadius: radius.lg,
     padding: 14,
-    marginBottom: 10,
     gap: 6,
+    ...cardShadow,
   },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  name: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  verifiedBadge: { backgroundColor: '#047857', color: '#FFFFFF', fontSize: 10, fontWeight: '600', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
-  meta: { fontSize: 12, color: '#6B7280', flex: 1 },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  distance: { fontSize: 12, color: '#047857' },
-  rating: { fontSize: 12, color: '#F59E0B' },
-  price: { fontSize: 13, fontWeight: '600', color: '#2563EB' },
+  name: { fontSize: 14, fontWeight: '800', color: colors.textPrimary, flex: 1 },
+  verifiedBadge: {
+    backgroundColor: colors.successSoft,
+    color: '#047857',
+    fontSize: 9,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  meta: { fontSize: 12, color: colors.textSecondary, flex: 1 },
+  distance: { fontSize: 12, fontWeight: '600', color: colors.success },
+  rating: { fontSize: 12, color: colors.warning },
+  price: { fontSize: 13, fontWeight: '800', color: colors.brandOrangeDark },
 });

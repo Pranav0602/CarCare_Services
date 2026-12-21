@@ -99,7 +99,7 @@ export default function VerifyOtp() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Pressable onPress={onEditPhone} style={styles.back} accessibilityLabel="Edit phone number">
-            <Ionicons name="chevron-back" size={20} color="#2563EB" />
+            <Ionicons name="chevron-back" size={20} color="#FF5722" />
             <Text style={styles.backText}>Edit number</Text>
           </Pressable>
 
@@ -144,12 +144,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32, gap: 16 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginBottom: 8 },
-  backText: { color: '#2563EB', fontSize: 14 },
-  title: { fontSize: 26, fontWeight: '700', color: '#111827' },
-  subtitle: { fontSize: 14, color: '#6B7280', marginBottom: 8, lineHeight: 20 },
-  success: { color: '#047857', fontSize: 13 },
+  backText: { color: '#E64A19', fontSize: 14, fontWeight: '600' },
+  title: { fontSize: 26, fontWeight: '800', color: '#0F172A' },
+  subtitle: { fontSize: 14, color: '#64748B', marginBottom: 8, lineHeight: 20 },
+  success: { color: '#059669', fontSize: 13 },
   resendRow: { alignItems: 'center', marginTop: 4 },
-  resend: { color: '#2563EB', fontSize: 14, fontWeight: '600' },
+  resend: { color: '#E64A19', fontSize: 14, fontWeight: '700' },
   resendDisabled: { color: '#9CA3AF' },
   retry: { marginTop: 4 },
   editNumber: { alignItems: 'center', marginTop: 8, paddingVertical: 8 },

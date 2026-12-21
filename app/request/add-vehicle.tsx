@@ -38,7 +38,7 @@ export default function RequestAddVehicle() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { padding: 16, paddingBottom: 32 },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827', marginBottom: 8 },
-  subtitle: { fontSize: 13, color: '#6B7280', marginBottom: 16 },
+  content: { padding: 20, paddingBottom: 32 },
+  title: { fontSize: 18, fontWeight: '800', color: '#0F172A', marginBottom: 6 },
+  subtitle: { fontSize: 12, color: '#64748B', marginBottom: 16, lineHeight: 17 },
 });

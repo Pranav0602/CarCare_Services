@@ -1,8 +1,10 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useState } from 'react';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { formatVehicleLabel } from '@/utils/formatters';
 import type { Vehicle } from '@/types';
+import { colors, radius } from '@/theme';
 
 interface VehicleSelectorProps {
   vehicles: Vehicle[];
@@ -18,32 +20,49 @@ export function VehicleSelector({ vehicles, selectedId, onSelect, onAddNew }: Ve
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={styles.button} onPress={() => setOpen(true)} activeOpacity={0.8}>
-        <Text style={styles.buttonText}>Vehicle: {selected ? formatVehicleLabel(selected) : 'Select vehicle'}</Text>
+      <TouchableOpacity style={styles.button} onPress={() => setOpen(true)} activeOpacity={0.85} accessibilityLabel="Select vehicle">
+        <Ionicons name="car-outline" size={16} color={colors.brandOrange} />
+        <Text style={styles.buttonText} numberOfLines={1}>
+          {selected ? formatVehicleLabel(selected) : 'Select vehicle'}
+        </Text>
+        <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
       </TouchableOpacity>
       {open ? (
         <View style={styles.modalContainer}>
+          <TouchableOpacity style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close vehicle selector" />
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Select vehicle</Text>
+            <View style={styles.handle} />
+            <Text style={styles.modalTitle}>Switch Vehicle</Text>
             {vehicles.length === 0 ? (
               <Text style={styles.empty}>No vehicles yet. Add one first.</Text>
             ) : (
-              vehicles.map((vehicle) => (
-                <TouchableOpacity
-                  key={vehicle.id}
-                  style={[styles.option, selected?.id === vehicle.id && styles.optionSelected]}
-                  onPress={() => {
-                    onSelect(vehicle.id);
-                    setOpen(false);
-                  }}
-                >
-                  <Text style={styles.optionText}>{formatVehicleLabel(vehicle)}</Text>
-                  {vehicle.licensePlate ? <Text style={styles.plate}>{vehicle.licensePlate}</Text> : null}
-                </TouchableOpacity>
-              ))
+              vehicles.map((vehicle) => {
+                const active = selected?.id === vehicle.id;
+                return (
+                  <TouchableOpacity
+                    key={vehicle.id}
+                    style={[styles.option, active && styles.optionSelected]}
+                    onPress={() => {
+                      onSelect(vehicle.id);
+                      setOpen(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <View style={[styles.optionIcon, active && styles.optionIconActive]}>
+                      <Ionicons name="car-outline" size={18} color={active ? '#FFFFFF' : colors.textSecondary} />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={styles.optionText}>{formatVehicleLabel(vehicle)}</Text>
+                      {vehicle.licensePlate ? <Text style={styles.plate}>{vehicle.licensePlate}</Text> : null}
+                    </View>
+                    {active ? <Ionicons name="checkmark-circle" size={18} color={colors.brandOrange} /> : null}
+                  </TouchableOpacity>
+                );
+              })
             )}
             <TouchableOpacity
-              style={[styles.option, styles.addOption]}
+              style={styles.addOption}
               onPress={() => {
                 setOpen(false);
                 if (onAddNew) onAddNew();
@@ -56,7 +75,6 @@ export function VehicleSelector({ vehicles, selectedId, onSelect, onAddNew }: Ve
               <Text style={styles.closeText}>Close</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity style={styles.backdrop} onPress={() => setOpen(false)} />
         </View>
       ) : null}
     </View>
@@ -65,27 +83,33 @@ export function VehicleSelector({ vehicles, selectedId, onSelect, onAddNew }: Ve
 
 const styles = StyleSheet.create({
   container: { marginVertical: 4 },
+  flex: { flex: 1 },
   button: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
-    paddingVertical: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    backgroundColor: colors.surface,
   },
-  buttonText: { color: '#374151', fontSize: 15, fontWeight: '500' },
-  modalContainer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  modal: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 18, paddingBottom: 34, gap: 4 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginBottom: 12 },
-  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', gap: 8 },
-  optionSelected: { backgroundColor: '#EFF6FF' },
-  optionText: { fontSize: 15, color: '#111827', flex: 1 },
-  plate: { fontSize: 12, color: '#6B7280', textAlign: 'right' },
-  addOption: { borderBottomWidth: 0 },
-  addText: { color: '#2563EB', fontSize: 15, fontWeight: '600' },
-  closeButton: { alignSelf: 'center', marginTop: 12, paddingVertical: 8, paddingHorizontal: 20 },
-  closeText: { color: '#2563EB', fontSize: 15 },
-  empty: { color: '#6B7280', fontSize: 14, textAlign: 'center' },
+  buttonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600', flex: 1 },
+  modalContainer: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'flex-end' },
   backdrop: { flex: 1 },
+  modal: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 34 },
+  handle: { width: 40, height: 4, borderRadius: 999, backgroundColor: colors.border, alignSelf: 'center', marginBottom: 16 },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginBottom: 12 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.borderLight, marginBottom: 8 },
+  optionSelected: { borderColor: colors.brandOrange, backgroundColor: '#FFF8F4' },
+  optionIcon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
+  optionIconActive: { backgroundColor: colors.brandOrange },
+  optionText: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
+  plate: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
+  addOption: { paddingVertical: 12, alignItems: 'center' },
+  addText: { color: colors.brandOrangeDark, fontSize: 14, fontWeight: '700' },
+  closeButton: { alignSelf: 'center', marginTop: 4, paddingVertical: 8, paddingHorizontal: 20 },
+  closeText: { color: colors.textSecondary, fontSize: 15 },
+  empty: { color: colors.textSecondary, fontSize: 14, textAlign: 'center', paddingVertical: 12 },
 });

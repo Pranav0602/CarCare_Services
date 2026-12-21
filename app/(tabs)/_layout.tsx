@@ -1,35 +1,57 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { colors } from '@/theme';
 
-function TabIcon({ icon, color, size }: { icon: keyof typeof Ionicons.glyphMap; color: any; size: number }) {
-  return <Ionicons name={icon} color={color} size={size} />;
+function TabIcon({ icon, color, size, focused }: { icon: keyof typeof Ionicons.glyphMap; color: any; size: number; focused?: boolean }) {
+  return <Ionicons name={icon} color={color} size={focused ? size : size - 2} />;
 }
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#2563EB',
-        tabBarInactiveTintColor: '#6B7280',
-        tabBarStyle: { height: 64, paddingBottom: 8 },
+        tabBarActiveTintColor: colors.brandOrange,
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarShowLabel: true,
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginTop: 2 },
+        tabBarStyle: {
+          height: 68,
+          paddingBottom: 10,
+          paddingTop: 6,
+          backgroundColor: 'rgba(255,255,255,0.97)',
+          borderTopColor: colors.borderLight,
+          borderTopWidth: 1,
+        },
         headerShown: false,
       }}
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Explore', tabBarIcon: ({ color }) => <TabIcon icon="map" color={color} size={26} /> }}
+        options={{
+          title: 'Home',
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={focused ? 'home' : 'home-outline'} color={color} size={24} focused={focused} />,
+        }}
       />
       <Tabs.Screen
         name="bookings"
-        options={{ title: 'Bookings', tabBarIcon: ({ color }) => <TabIcon icon="list" color={color} size={26} /> }}
+        options={{
+          title: 'Bookings',
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={focused ? 'calendar' : 'calendar-outline'} color={color} size={24} focused={focused} />,
+        }}
       />
       <Tabs.Screen
         name="vehicles"
-        options={{ title: 'Vehicles', tabBarIcon: ({ color }) => <TabIcon icon="car" color={color} size={26} /> }}
+        options={{
+          title: 'Vehicles',
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={focused ? 'car' : 'car-outline'} color={color} size={24} focused={focused} />,
+        }}
       />
       <Tabs.Screen
         name="profile"
-        options={{ title: 'Profile', tabBarIcon: ({ color }) => <TabIcon icon="person" color={color} size={26} /> }}
+        options={{
+          title: 'Profile',
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={focused ? 'person' : 'person-outline'} color={color} size={24} focused={focused} />,
+        }}
       />
     </Tabs>
   );

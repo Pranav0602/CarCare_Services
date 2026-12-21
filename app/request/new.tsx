@@ -63,8 +63,25 @@ export default function RequestNew() {
 
   const packages: ServicePackage[] = useMemo(() => {
     const fromGarage = garage?.services?.map((gs) => SERVICE_PACKAGES.find((p) => p.name === gs.name)).filter(Boolean) as ServicePackage[] | undefined;
-    return fromGarage && fromGarage.length ? fromGarage : SERVICE_PACKAGES;
-  }, [garage]);
+    const base = fromGarage && fromGarage.length ? fromGarage : SERVICE_PACKAGES;
+    // Package chosen on Home (prototype Recommended Packages) may not be a
+    // garage-published service name; surface it as a selectable card so the
+    // preselection survives into review instead of being silently dropped.
+    const preselected = draft.servicePackage;
+    if (preselected && !base.some((p) => p.name === preselected)) {
+      return [
+        {
+          id: 'home-package',
+          name: preselected,
+          description: 'Selected from Home packages. Final price will be confirmed in the garage quote.',
+          durationMins: 60,
+          icon: 'construct-outline',
+        },
+        ...base,
+      ];
+    }
+    return base;
+  }, [garage, draft.servicePackage]);
 
   const scheduleValidation = validateSchedule(draft.scheduleDate ?? undefined, { requireFuture: false });
 
@@ -82,16 +99,21 @@ export default function RequestNew() {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Book Service</Text>
+        <View style={styles.screenHeader}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} accessibilityLabel="Go back">
+            <Ionicons name="arrow-back" size={18} color="#0F172A" />
+          </TouchableOpacity>
+          <Text style={styles.title}>Book Service</Text>
+        </View>
 
         {/* Garage + applicable location */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Garage</Text>
-          {garageLoading ? <ActivityIndicator color="#2563EB" /> : null}
+          {garageLoading ? <ActivityIndicator color="#FF5722" /> : null}
           <Text style={styles.garageName}>{garage?.name || garageName || 'Garage'}</Text>
           {fulfillmentType === 'GARAGE_DROPOFF' ? (
             <View style={styles.addressBox}>
-              <Ionicons name="location-outline" size={16} color="#2563EB" />
+              <Ionicons name="location-outline" size={16} color="#FF5722" />
               <View style={styles.flex}>
                 <Text style={styles.addressTitle}>Drop-off at garage</Text>
                 <Text style={styles.addressText}>{garage?.address ?? 'Garage address unavailable'}</Text>
@@ -100,7 +122,7 @@ export default function RequestNew() {
           ) : null}
           {requiresAddress ? (
             <View style={styles.addressBox}>
-              <Ionicons name="home-outline" size={16} color="#2563EB" />
+              <Ionicons name="home-outline" size={16} color="#FF5722" />
               <Text style={styles.addressTitle}>Mobile service at your address</Text>
             </View>
           ) : null}
@@ -143,8 +165,13 @@ export default function RequestNew() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: draft.servicePackage === pkg.name }}
                 >
-                  <Ionicons name={pkg.icon as any} color="#2563EB" size={22} />
-                  <Text style={styles.packageName}>{pkg.name}</Text>
+                  <View style={styles.packageCardTop}>
+                    <View style={[styles.packageRadio, draft.servicePackage === pkg.name && styles.packageRadioActive]}>
+                      {draft.servicePackage === pkg.name ? <View style={styles.packageRadioInner} /> : null}
+                    </View>
+                    <Ionicons name={pkg.icon as any} color="#FF5722" size={20} />
+                    <Text style={styles.packageName}>{pkg.name}</Text>
+                  </View>
                   <Text style={styles.packageDesc}>{pkg.description}</Text>
                   <Text style={styles.packageTime}>~{pkg.durationMins} min</Text>
                 </TouchableOpacity>
@@ -281,40 +308,46 @@ function Segmented({ label, active, onPress }: { label: string; active: boolean;
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F9FAFB' },
+  safe: { flex: 1, backgroundColor: '#F8FAFC' },
   container: { flex: 1 },
-  content: { padding: 16, gap: 8, paddingBottom: 32 },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
-  garageName: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  section: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, padding: 14, gap: 10 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#374151' },
-  addressBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#EFF6FF', borderRadius: 10, padding: 10 },
-  addressTitle: { fontSize: 13, fontWeight: '700', color: '#1E40AF' },
-  addressText: { fontSize: 12, color: '#374151' },
+  content: { padding: 16, gap: 12, paddingBottom: 32 },
+  screenHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#F1F5F9' },
+  title: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
+  garageName: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  section: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1F5F9', borderRadius: 16, padding: 16, gap: 10 },
+  sectionTitle: { fontSize: 12, fontWeight: '800', color: '#0F172A' },
+  addressBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#F1F5F9', borderRadius: 12, padding: 12 },
+  addressTitle: { fontSize: 12, fontWeight: '700', color: '#334155' },
+  addressText: { fontSize: 12, color: '#64748B' },
   flex: { flex: 1 },
-  noVehicleBox: { gap: 10, padding: 12, backgroundColor: '#FEF3C7', borderRadius: 10 },
+  noVehicleBox: { gap: 10, padding: 12, backgroundColor: '#FFFBEB', borderRadius: 12 },
   noVehicleText: { fontSize: 13, color: '#92400E' },
-  segmented: { flexDirection: 'row', gap: 8 },
-  segButton: { flex: 1, borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
-  segButtonActive: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
-  segLabel: { color: '#6B7280', fontSize: 14 },
-  segLabelActive: { color: '#FFFFFF', fontWeight: '600' },
-  packageList: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  packageCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, gap: 4, minWidth: 150 },
-  packageCardActive: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  packageName: { fontSize: 13, fontWeight: '700', color: '#111827' },
-  packageDesc: { fontSize: 11, color: '#6B7280', lineHeight: 15 },
-  packageTime: { fontSize: 11, color: '#9CA3AF' },
-  notesInput: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: '#111827', minHeight: 90, textAlignVertical: 'top' },
+  segmented: { flexDirection: 'row', gap: 4, backgroundColor: '#F1F5F9', borderRadius: 16, padding: 4 },
+  segButton: { flex: 1, borderRadius: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  segButtonActive: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  segLabel: { color: '#64748B', fontSize: 12, fontWeight: '700' },
+  segLabelActive: { color: '#0F172A', fontWeight: '800' },
+  packageList: { gap: 10 },
+  packageCard: { backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#F1F5F9', borderRadius: 16, padding: 14, gap: 4 },
+  packageCardActive: { borderColor: '#FF5722', backgroundColor: '#FFF8F4' },
+  packageCardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  packageRadio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center' },
+  packageRadioActive: { borderColor: '#FF5722' },
+  packageRadioInner: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#FF5722' },
+  packageName: { fontSize: 14, fontWeight: '800', color: '#0F172A', flex: 1 },
+  packageDesc: { fontSize: 11, color: '#64748B', lineHeight: 15 },
+  packageTime: { fontSize: 11, fontWeight: '600', color: '#94A3B8' },
+  notesInput: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 13, color: '#0F172A', backgroundColor: '#F8FAFC', minHeight: 90, textAlignVertical: 'top' },
   addressList: { gap: 8 },
-  addressOption: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, padding: 12, gap: 2 },
-  addressOptionActive: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  addressOptionLabel: { fontSize: 14, fontWeight: '600', color: '#111827' },
-  addressOptionText: { fontSize: 12, color: '#6B7280' },
-  footer: { paddingVertical: 16 },
-  hint: { color: '#9CA3AF', fontSize: 12 },
+  addressOption: { borderWidth: 2, borderColor: '#F1F5F9', borderRadius: 12, padding: 12, gap: 2, backgroundColor: '#FFFFFF' },
+  addressOptionActive: { borderColor: '#FF5722', backgroundColor: '#FFF8F4' },
+  addressOptionLabel: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
+  addressOptionText: { fontSize: 12, color: '#64748B' },
+  footer: { paddingVertical: 8 },
+  hint: { color: '#94A3B8', fontSize: 12 },
   modalSafe: { flex: 1, backgroundColor: '#FFFFFF' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#111827' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   modalContent: { padding: 16 },
 });

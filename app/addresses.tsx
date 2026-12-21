@@ -83,7 +83,7 @@ export default function AddressesScreen() {
                   deliveryInstructions: e.deliveryInstructions ?? undefined,
                   isDefault: e.isDefault,
                 }
-              : { label: 'Home', country: 'US' }
+              : { label: 'Home', country: 'IN' }
           }
           onSaved={async () => {
             setAdding(false);
@@ -104,7 +104,7 @@ export default function AddressesScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Saved addresses</Text>
         <TouchableOpacity onPress={() => setAdding(true)} accessibilityLabel="Add address">
-          <Ionicons name="add-circle-outline" size={28} color="#2563EB" />
+          <Ionicons name="add-circle-outline" size={28} color="#FF5722" />
         </TouchableOpacity>
       </View>
 
@@ -112,7 +112,7 @@ export default function AddressesScreen() {
       {actionError ? <ErrorText text={actionError} /> : null}
 
       {isLoading ? (
-        <ActivityIndicator color="#2563EB" style={styles.loader} />
+        <ActivityIndicator color="#FF5722" style={styles.loader} />
       ) : (
         <FlatList
           data={addresses ?? []}
@@ -129,18 +129,18 @@ export default function AddressesScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
-  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 10 },
-  card: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, padding: 14, gap: 4 },
+  safe: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  title: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 12, paddingTop: 16 },
+  card: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1F5F9', borderRadius: 16, padding: 16, gap: 4 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  label: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  defaultBadge: { fontSize: 11, color: '#047857', backgroundColor: '#D1FAE5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
-  addr: { fontSize: 13, color: '#4B5563' },
-  instr: { fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' },
+  label: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  defaultBadge: { fontSize: 10, fontWeight: '800', color: '#047857', backgroundColor: '#ECFDF5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  addr: { fontSize: 13, color: '#475569', lineHeight: 18 },
+  instr: { fontSize: 12, color: '#94A3B8', fontStyle: 'italic' },
   row: { flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   loader: { marginTop: 24 },
-  empty: { textAlign: 'center', color: '#9CA3AF', marginTop: 24 },
+  empty: { textAlign: 'center', color: '#94A3B8', marginTop: 24 },
   addBtn: { marginTop: 8 },
 });

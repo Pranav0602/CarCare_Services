@@ -130,7 +130,7 @@ export default function RequestReview() {
 
         <View style={styles.footer}>
           <Button title={submitting ? 'Submitting…' : 'Submit request'} loading={submitting} disabled={submitting} onPress={submit} />
-          {submitting ? <ActivityIndicator style={styles.spinner} color="#2563EB" /> : null}
+          {submitting ? <ActivityIndicator style={styles.spinner} color="#FF5722" /> : null}
           <Button title="Back to edit" variant="outline" disabled={submitting} onPress={() => router.back()} style={styles.backBtn} />
         </View>
       </ScrollView>
@@ -157,21 +157,21 @@ function Row({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: strin
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F9FAFB' },
+  safe: { flex: 1, backgroundColor: '#F8FAFC' },
   container: { flex: 1 },
-  content: { padding: 16, gap: 10, paddingBottom: 32 },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
-  notice: { fontSize: 12, color: '#92400E', backgroundColor: '#FEF3C7', padding: 10, borderRadius: 10 },
-  section: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, padding: 14, gap: 6 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: '#6B7280', textTransform: 'uppercase' },
-  bold: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  text: { fontSize: 13, color: '#374151' },
-  price: { fontSize: 13, fontWeight: '600', color: '#047857' },
+  content: { padding: 16, gap: 12, paddingBottom: 32 },
+  title: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
+  notice: { fontSize: 12, lineHeight: 17, color: '#92400E', backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', padding: 12, borderRadius: 12 },
+  section: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1F5F9', borderRadius: 16, padding: 16, gap: 6 },
+  sectionTitle: { fontSize: 11, fontWeight: '800', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
+  bold: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  text: { fontSize: 13, color: '#334155' },
+  price: { fontSize: 13, fontWeight: '800', color: '#059669' },
   caveat: { fontSize: 12, color: '#92400E' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowText: { fontSize: 12, color: '#6B7280', flex: 1 },
+  rowText: { fontSize: 12, color: '#64748B', flex: 1 },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  thumb: { width: 70, height: 70, borderRadius: 8, backgroundColor: '#F3F4F6' },
+  thumb: { width: 70, height: 70, borderRadius: 12, backgroundColor: '#F1F5F9' },
   footer: { gap: 8, marginTop: 8 },
   backBtn: {},
   spinner: { marginTop: 4 },

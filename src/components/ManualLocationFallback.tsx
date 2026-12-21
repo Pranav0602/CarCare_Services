@@ -77,7 +77,7 @@ export function ManualLocationFallback({ onResolved }: { onResolved: (loc: { lat
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <TouchableOpacity onPress={() => void Linking.openSettings()} style={styles.settings} accessibilityLabel="Open app settings">
-        <Ionicons name="settings-outline" size={14} color="#2563EB" />
+        <Ionicons name="settings-outline" size={14} color="#FF5722" />
         <Text style={styles.settingsText}>Open app settings to enable location</Text>
       </TouchableOpacity>
     </View>
@@ -85,15 +85,15 @@ export function ManualLocationFallback({ onResolved }: { onResolved: (loc: { lat
 }
 
 const styles = StyleSheet.create({
-  box: { margin: 16, padding: 14, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, backgroundColor: '#F9FAFB', gap: 8 },
-  title: { fontSize: 14, fontWeight: '700', color: '#111827' },
+  box: { margin: 16, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 16, backgroundColor: '#F8FAFC', gap: 8 },
+  title: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   sub: { fontSize: 12, color: '#6B7280' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   flex: { flex: 1 },
   input: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  btn: { backgroundColor: '#2563EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  btn: { backgroundColor: '#FF5722', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
   btnText: { color: '#FFFFFF', fontWeight: '600' },
   error: { color: '#DC2626', fontSize: 12 },
   settings: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  settingsText: { color: '#2563EB', fontSize: 12 },
+  settingsText: { color: '#FF5722', fontSize: 12 },
 });

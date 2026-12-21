@@ -1,13 +1,13 @@
 export function formatMoney(value: string | number | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '0.00';
+  if (value === null || value === undefined || value === '') return '₹0';
   const num = Number(value);
-  if (Number.isNaN(num)) return '0.00';
-  return num.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    style: 'currency',
-    currency: 'USD',
-  });
+  if (Number.isNaN(num)) return '₹0';
+  // Prototype formatINR: ₹ + en-IN grouping, no decimals for whole amounts.
+  return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+export function formatINR(value: number): string {
+  return formatMoney(value);
 }
 
 export function formatPhone(value: string | null | undefined): string {

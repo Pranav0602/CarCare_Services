@@ -11,5 +11,5 @@ export function findKnownPrice(garage: Garage | undefined, serviceType: BookingS
   if (!match || match.basePrice == null) return null;
   const num = Number(match.basePrice);
   if (!Number.isFinite(num)) return null;
-  return `$${num.toFixed(2)}`;
+  return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
