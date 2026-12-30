@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../infra/database/database.service';
 import { and, eq, sql } from 'drizzle-orm';
 import {
@@ -8,6 +8,11 @@ import {
   Garage,
   GarageService,
   ServiceCatalog,
+  serviceRequests,
+  serviceMessages,
+  quotes,
+  reviews,
+  Quote,
 } from '../infra/database/schema';
 
 export interface SearchGaragesDto {
@@ -201,19 +206,33 @@ export class GaragesService {
       .orderBy(servicesCatalog.name);
   }
 
-  async createGarage(ownerId: string, dto: { name: string; description?: string; phone?: string; address?: string; latitude?: number; longitude?: number; operatingHours?: unknown; isVerified?: boolean }): Promise<Garage> {
+  async createGarage(ownerId: string, dto: Record<string, unknown>): Promise<Garage> {
+    // Owners can NEVER self-verify: strip verification/commission/rating fields.
+    const allowed = ['name', 'description', 'phone', 'address', 'latitude', 'longitude', 'operatingHours', 'fulfillmentType', 'serviceRadiusKm', 'city', 'coverImageUrl', 'galleryUrls', 'verificationDocs', 'businessLicenseUrl', 'isAcceptingOrders'] as const;
+    const clean: Record<string, unknown> = {};
+    for (const k of allowed) if (dto[k] !== undefined) clean[k] = dto[k];
+    if (typeof clean.name !== 'string' || !clean.name.trim()) throw new BadRequestException('name is required');
     const [garage] = await this.db.db
       .insert(garages)
       .values({
         ownerId,
-        name: dto.name,
-        description: dto.description,
-        phone: dto.phone,
-        address: dto.address,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        operatingHours: dto.operatingHours as Garage['operatingHours'],
-        isVerified: dto.isVerified ?? false,
+        name: clean.name as string,
+        description: (clean.description as string) ?? undefined,
+        phone: (clean.phone as string) ?? undefined,
+        address: (clean.address as string) ?? undefined,
+        latitude: clean.latitude as number | undefined,
+        longitude: clean.longitude as number | undefined,
+        operatingHours: clean.operatingHours as Garage['operatingHours'],
+        fulfillmentType: (clean.fulfillmentType as string) ?? 'GARAGE_DROPOFF',
+        serviceRadiusKm: (clean.serviceRadiusKm as number) ?? 10,
+        city: (clean.city as string) ?? undefined,
+        coverImageUrl: (clean.coverImageUrl as string) ?? undefined,
+        galleryUrls: (clean.galleryUrls as string[]) ?? undefined,
+        verificationDocs: (clean.verificationDocs as string[]) ?? undefined,
+        businessLicenseUrl: (clean.businessLicenseUrl as string) ?? undefined,
+        isAcceptingOrders: (clean.isAcceptingOrders as boolean) ?? true,
+        isVerified: false,
+        verificationStatus: 'PENDING',
       })
       .returning();
     if (!garage) throw new BadRequestException('Failed to create garage');
@@ -221,13 +240,104 @@ export class GaragesService {
   }
 
   async updateGarage(garageId: string, dto: Partial<Garage>): Promise<Garage> {
+    // Strip server-controlled fields so owners cannot self-verify / forge ratings or commission.
+    const { isVerified: _iv, verificationStatus: _vs, verifiedBy: _vb, verifiedAt: _va, commissionRate: _cr, ratingAvg: _ra, totalReviews: _tr, ownerId: _oid, rejectionReason: _rr, ...rest } = dto as Partial<Garage> & Record<string, unknown>;
+    void _iv; void _vs; void _vb; void _va; void _cr; void _ra; void _tr; void _oid; void _rr;
     const [garage] = await this.db.db
       .update(garages)
-      .set({ ...dto, updatedAt: new Date() } as Partial<Garage>)
+      .set({ ...(rest as Partial<Garage>), updatedAt: new Date() })
       .where(eq(garages.id, garageId))
       .returning();
     if (!garage) throw new NotFoundException('Garage not found');
     return garage;
+  }
+
+  async listMine(ownerId: string): Promise<Garage[]> {
+    return this.db.db.select().from(garages).where(eq(garages.ownerId, ownerId)).orderBy(sql`${garages.createdAt} DESC`);
+  }
+
+  async assertGarageAccess(garage: Garage, userId: string, role?: string): Promise<void> {
+    if (role === 'ADMIN') return;
+    if (!garage.ownerId || garage.ownerId !== userId) throw new ForbiddenException('Not the garage owner');
+  }
+
+  async submitVerification(garageId: string, userId: string, role: string | undefined, dto: { verificationDocs?: string[]; businessLicenseUrl?: string }): Promise<Garage> {
+    const garage = await this.findById(garageId);
+    await this.assertGarageAccess(garage, userId, role);
+    if (garage.verificationStatus === 'APPROVED') throw new BadRequestException('Garage is already approved');
+    const [updated] = await this.db.db
+      .update(garages)
+      .set({
+        verificationStatus: 'PENDING',
+        rejectionReason: null,
+        ...(dto.verificationDocs?.length ? { verificationDocs: dto.verificationDocs } : {}),
+        ...(dto.businessLicenseUrl ? { businessLicenseUrl: dto.businessLicenseUrl } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(garages.id, garageId))
+      .returning();
+    return updated as Garage;
+  }
+
+  async getDashboard(garageId: string, userId: string, role?: string) {
+    const garage = await this.findById(garageId);
+    await this.assertGarageAccess(garage, userId, role);
+    const reqs = await this.db.db
+      .select({ status: serviceRequests.status, totalAmount: serviceRequests.totalAmount, commissionAmount: serviceRequests.commissionAmount, payoutStatus: serviceRequests.payoutStatus, scheduleDate: serviceRequests.scheduleDate })
+      .from(serviceRequests)
+      .where(eq(serviceRequests.garageId, garageId));
+    const counts: Record<string, number> = {};
+    let gross = 0;
+    let commission = 0;
+    const payoutBreakdown: Record<string, number> = {};
+    const commissionRate = Number(garage.commissionRate ?? 10);
+    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    let todayJobs = 0;
+    for (const r of reqs) {
+      counts[r.status] = (counts[r.status] ?? 0) + 1;
+      payoutBreakdown[r.payoutStatus ?? 'UNSETTLED'] = (payoutBreakdown[r.payoutStatus ?? 'UNSETTLED'] ?? 0) + 1;
+      if (r.scheduleDate && new Date(r.scheduleDate) >= startOfToday) todayJobs++;
+      if (r.status === 'COMPLETED') {
+        const amt = Number(r.totalAmount ?? 0);
+        gross += amt;
+        commission += r.commissionAmount ? Number(r.commissionAmount) : (amt * commissionRate) / 100;
+      }
+    }
+    let unread = 0;
+    try {
+      const msgs = await this.db.db.select({ id: serviceMessages.id }).from(serviceMessages)
+        .where(sql`${serviceMessages.serviceRequestId} IN (SELECT id FROM service_requests WHERE garage_id = ${garageId}) AND ${serviceMessages.senderRole} = 'CUSTOMER' AND ${serviceMessages.isRead} = false`);
+      unread = msgs.length;
+    } catch { unread = 0; }
+    let ratingAvg: string | null = garage.ratingAvg ?? null;
+    try {
+      const [agg] = await this.db.db.select({ avg: sql<number>`COALESCE(AVG(rating),0)`, count: sql<number>`COUNT(*)` }).from(reviews).where(eq(reviews.garageId, garageId));
+      void agg;
+    } catch { /* keep stored rating */ }
+    const [latestQuote] = await this.db.db.select().from(quotes).where(eq(quotes.garageId, garageId)).orderBy(sql`${quotes.createdAt} DESC`).limit(1).catch(() => [] as Quote[]);
+    void latestQuote;
+    return {
+      garageId,
+      garage,
+      counts: {
+        PENDING: counts['PENDING'] ?? 0,
+        QUOTED: counts['QUOTED'] ?? 0,
+        ACCEPTED: counts['ACCEPTED'] ?? 0,
+        IN_PROGRESS: counts['IN_PROGRESS'] ?? 0,
+        READY: counts['READY'] ?? 0,
+        COMPLETED: counts['COMPLETED'] ?? 0,
+        CANCELLED: counts['CANCELLED'] ?? 0,
+      },
+      todayJobs,
+      unreadMessages: unread,
+      averageRating: ratingAvg,
+      totalReviews: garage.totalReviews,
+      grossRevenue: gross,
+      platformCommission: Math.round(commission * 100) / 100,
+      netEarnings: Math.round((gross - commission) * 100) / 100,
+      commissionRate,
+      payoutBreakdown,
+    };
   }
 }
 

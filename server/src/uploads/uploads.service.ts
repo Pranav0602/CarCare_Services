@@ -4,7 +4,7 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 
-export type UploadType = 'issue-images' | 'garage-media' | 'avatar' | 'invoice' | 'customer-photo';
+export type UploadType = 'issue-images' | 'garage-media' | 'avatar' | 'invoice' | 'customer-photo' | 'verification-doc';
 
 @Injectable()
 export class UploadsService {
@@ -40,6 +40,8 @@ export class UploadsService {
         return `invoices/${contextId}`;
       case 'customer-photo':
         return `customer-photos/${contextId}`;
+      case 'verification-doc':
+        return `verification-docs/${contextId}`;
     }
   }
 

@@ -45,7 +45,24 @@ export interface Garage {
   rating?: number;
   /** GARAGE_DROPOFF (default) | MOBILE_SERVICE. */
   fulfillmentType?: FulfillmentType;
+  verificationStatus?: GarageVerificationStatus;
+  rejectionReason?: string | null;
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+  isAcceptingOrders?: boolean;
+  serviceRadiusKm?: number | null;
+  commissionRate?: string | null;
+  businessLicenseUrl?: string | null;
+  verificationDocs?: string[] | null;
+  coverImageUrl?: string | null;
+  galleryUrls?: string[] | null;
+  city?: string | null;
+  operatingHours?: unknown;
 }
+
+export type GarageVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+export type PayoutStatus = 'UNSETTLED' | 'PENDING' | 'PAID' | 'HELD';
 
 export type FulfillmentType = 'GARAGE_DROPOFF' | 'MOBILE_SERVICE';
 
@@ -67,6 +84,17 @@ export interface ServiceRequest {
   garageName?: string;
   quote?: Quote | null;
   messages?: ServiceMessage[];
+  cancelledByRole?: string | null;
+  cancellationReason?: string | null;
+  acceptedAt?: string | null;
+  completedAt?: string | null;
+  assignedGarageNotes?: string | null;
+  commissionAmount?: string | null;
+  payoutStatus?: PayoutStatus;
+  customerName?: string;
+  customerPhone?: string | null;
+  vehicle?: Vehicle | null;
+  unreadMessageCount?: number;
 }
 
 export interface QuoteItem {
@@ -83,6 +111,9 @@ export interface Quote {
   tax?: string | null;
   total?: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  notes?: string | null;
+  validUntil?: string | null;
+  revisionCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -102,6 +133,9 @@ export interface Review {
   customerId?: string;
   rating: number;
   comment?: string | null;
+  garageReply?: string | null;
+  garageRepliedAt?: string | null;
+  isHidden?: boolean;
   createdAt?: string;
 }
 
@@ -144,6 +178,89 @@ export interface AuthTokens {
   /** Server-derived onboarding completeness. */
   onboardingComplete?: boolean;
   phone?: string;
+  accountStatus?: AccountStatus | string;
+  mustChangePassword?: boolean;
+  email?: string | null;
+  garages?: GarageSummary[];
+}
+
+export interface GarageSummary {
+  id: string;
+  name: string;
+  isVerified?: boolean;
+  verificationStatus?: GarageVerificationStatus | string;
+  isAcceptingOrders?: boolean;
+}
+
+export interface MeResponse {
+  user: CustomerProfile;
+  role: UserRole | string;
+  accountStatus?: AccountStatus | string;
+  mustChangePassword?: boolean;
+  onboardingComplete?: boolean;
+  garages?: GarageSummary[];
+}
+
+export interface ServiceCatalogItem {
+  id: string;
+  name: string;
+  category?: string | null;
+  description?: string | null;
+  iconUrl?: string | null;
+  createdAt?: string;
+}
+
+export interface GarageDashboard {
+  garageId: string;
+  garage?: Garage;
+  counts: Record<string, number>;
+  todayJobs: number;
+  unreadMessages: number;
+  averageRating: string | null;
+  totalReviews: number;
+  grossRevenue: number;
+  platformCommission: number;
+  netEarnings: number;
+  commissionRate: number;
+  payoutBreakdown: Record<string, number>;
+}
+
+export interface AdminDashboard {
+  totalUsers: number;
+  usersByRole: Record<string, number>;
+  usersByStatus: Record<string, number>;
+  totalGarages: number;
+  garagesByVerificationStatus: Record<string, number>;
+  pendingGarages: number;
+  totalRequests: number;
+  requestsByStatus: Record<string, number>;
+  stalePendingRequests: number;
+  completedRevenue: number;
+  estimatedCommission: number;
+  cancellationRate: number;
+  visibleReviews: number;
+  trends: { last7Days: number; last30Days: number };
+  topGarages: { garageId: string; count: number; revenue: number }[];
+}
+
+export interface AuditLog {
+  id: string;
+  actorId?: string | null;
+  actorRole?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  metadata?: Record<string, unknown> | null;
+  ipAddress?: string | null;
+  createdAt?: string;
+}
+
+export interface PlatformSettings {
+  defaultCommissionRate: number;
+  requestExpiryMinutes: number;
+  maintenanceBanner: string;
+  supportPhone: string;
+  supportEmail: string;
 }
 
 /** Customer profile from `/customers/me`. */

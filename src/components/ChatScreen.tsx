@@ -10,9 +10,16 @@ interface ChatScreenProps {
   garageId?: string;
   garageName?: string;
   onBack?: () => void;
+  readOnly?: boolean;
 }
 
-export function ChatScreen({ requestId, garageName, onBack }: ChatScreenProps) {
+function roleLabel(role?: string): string {
+  if (role === 'GARAGE_OWNER') return 'Garage';
+  if (role === 'ADMIN') return 'Admin';
+  return 'Customer';
+}
+
+export function ChatScreen({ requestId, garageName, onBack, readOnly }: ChatScreenProps) {
   const userId = useAuthStore((s) => s.userId);
   const { data: messages, refetch } = useMessages(requestId);
   const [input, setInput] = useState('');
@@ -43,7 +50,7 @@ export function ChatScreen({ requestId, garageName, onBack }: ChatScreenProps) {
         <Text style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther]}>{item.content}</Text>
         {item.mediaUrls?.length ? <Text style={styles.bubbleHint}>📷 {item.mediaUrls.length} photo(s)</Text> : null}
           <Text style={styles.bubbleTime}>{formatDateTime(item.createdAt)}</Text>
-        <Text style={styles.sender}>{mine ? 'You' : garageName ?? item.senderRole}</Text>
+        <Text style={styles.sender}>{mine ? `You · ${roleLabel(item.senderRole)}` : `${item.senderRole === 'GARAGE_OWNER' ? (garageName ?? 'Garage') : roleLabel(item.senderRole)}`}</Text>
       </View>
     );
   };
@@ -62,12 +69,14 @@ export function ChatScreen({ requestId, garageName, onBack }: ChatScreenProps) {
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
       />
-      <View style={styles.inputRow}>
-        <TextInput style={styles.input} placeholder="Type a message…" value={input} onChangeText={setInput} multiline />
-        <TouchableOpacity style={styles.sendButton} onPress={send} disabled={sending || !input.trim()}>
-          <Text style={styles.sendText}>{sending ? '…' : 'Send'}</Text>
-        </TouchableOpacity>
-      </View>
+      {readOnly ? <Text style={styles.readOnly}>Read-only — admin oversight view</Text> : (
+        <View style={styles.inputRow}>
+          <TextInput style={styles.input} placeholder="Type a message…" value={input} onChangeText={setInput} multiline />
+          <TouchableOpacity style={styles.sendButton} onPress={send} disabled={sending || !input.trim()}>
+            <Text style={styles.sendText}>{sending ? '…' : 'Send'}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
       {/* Example quote display when present */}
       {quotes?.length ? (
         <View style={styles.quoteBox}>
@@ -96,6 +105,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11, fontSize: 14, backgroundColor: '#F8FAFC', color: '#0F172A' },
   sendButton: { backgroundColor: '#FF5722', borderRadius: 16, paddingHorizontal: 18, paddingVertical: 11 },
   sendText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  readOnly: { padding: 14, textAlign: 'center', fontSize: 12, color: '#64748B', backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   quoteBox: { position: 'absolute', top: 4, right: 12 },
   quoteTitle: { fontSize: 12, color: '#334155' },
   quoteTotal: { fontSize: 12, color: '#0F172A', fontWeight: '700' },

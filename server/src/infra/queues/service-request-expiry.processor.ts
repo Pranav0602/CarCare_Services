@@ -4,7 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
 import { QueueService, QUEUE_SERVICE_REQUEST_EXPIRY, ServiceRequestExpiryJobData } from './queue.service';
 import { createWorker, formatQueueError, queueConnection } from './worker';
-import { serviceRequests, serviceTrackingLogs } from '../database/schema';
+import { serviceRequests, serviceTrackingLogs, garages as garagesTable } from '../database/schema';
+import { ServiceStatusGateway } from '../sockets/service-status.gateway';
+import { PushNotificationService } from './push-notification.service';
 import { and, eq, inArray, lt } from 'drizzle-orm';
 
 @Injectable()
@@ -17,6 +19,8 @@ export class ServiceRequestExpiryProcessor implements OnModuleInit, OnApplicatio
     private readonly db: DatabaseService,
     private readonly config: ConfigService,
     private readonly queues: QueueService,
+    private readonly gateway: ServiceStatusGateway,
+    private readonly push: PushNotificationService,
   ) {}
 
   onModuleInit() {
@@ -42,9 +46,10 @@ export class ServiceRequestExpiryProcessor implements OnModuleInit, OnApplicatio
   private async processExpiry(job: Job<ServiceRequestExpiryJobData>) {
     const { requestId } = job.data ?? {};
     if (!requestId) return;
+    const [before] = await this.db.db.select().from(serviceRequests).where(eq(serviceRequests.id, requestId)).limit(1);
     const updated = await this.db.db
       .update(serviceRequests)
-      .set({ status: 'CANCELLED' })
+      .set({ status: 'CANCELLED', cancelledByRole: 'SYSTEM', cancellationReason: 'Request expired: no quote accepted within the allowed window.' })
       .where(and(eq(serviceRequests.id, requestId), inArray(serviceRequests.status, ['PENDING', 'QUOTED'])));
     const rowCount = (updated as unknown as { rowCount?: number }).rowCount;
     if (!rowCount) {
@@ -56,6 +61,15 @@ export class ServiceRequestExpiryProcessor implements OnModuleInit, OnApplicatio
       stageName: 'CANCELLED',
       remarks: 'Request expired: no quote accepted within the allowed window.',
     });
+    if (before) {
+      this.gateway.emitServiceStatus(before.customerId, { requestId, status: 'CANCELLED', stage: 'CANCELLED', garageId: before.garageId });
+      this.gateway.emitGarageStatus(before.garageId, { requestId, status: 'CANCELLED', stage: 'CANCELLED' });
+      await this.push.sendToUser(before.customerId, 'Request expired', 'Your service request expired without a quote and was cancelled.').catch(() => undefined);
+      try {
+        const [garage] = await this.db.db.select({ ownerId: garagesTable.ownerId }).from(garagesTable).where(eq(garagesTable.id, before.garageId)).limit(1);
+        if (garage?.ownerId) await this.push.sendToUser(garage.ownerId, 'Request expired', 'A service request expired and was cancelled.').catch(() => undefined);
+      } catch { /* owner lookup is best-effort */ }
+    }
     this.logger.log(`expire: cancelled request ${requestId}`);
   }
 

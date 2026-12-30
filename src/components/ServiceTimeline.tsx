@@ -1,13 +1,15 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SERVICE_STAGES, STATUS_LABELS, ServiceStage } from '@/constants/services';
 import { formatDateTime } from '@/utils/formatters';
-import type { ServiceRequest } from '@/types';
+import type { ServiceRequest, TrackingLog } from '@/types';
 import { colors } from '@/theme';
 
 interface ServiceTimelineProps {
   status: ServiceRequest['status'];
   createdAt?: string;
+  /** Real backend tracking logs; when provided they render below the stepper. */
+  trackingLogs?: TrackingLog[];
 }
 
 const stageOrder: Record<string, number> = {
@@ -20,7 +22,7 @@ const stageOrder: Record<string, number> = {
   CANCELLED: 99,
 };
 
-export function ServiceTimeline({ status, createdAt }: ServiceTimelineProps) {
+export function ServiceTimeline({ status, createdAt, trackingLogs }: ServiceTimelineProps) {
   const current = stageOrder[status] ?? 0;
   const cancelled = status === 'CANCELLED';
 
@@ -54,6 +56,25 @@ export function ServiceTimeline({ status, createdAt }: ServiceTimelineProps) {
       })}
       {cancelled ? <Text style={styles.cancelled}>This request was cancelled.</Text> : null}
       <Text style={styles.statusBadge}>{STATUS_LABELS[status] ?? status}</Text>
+      {trackingLogs?.length ? (
+        <View style={styles.logsWrap}>
+          <Text style={styles.logsTitle}>Activity</Text>
+          {trackingLogs.map((log) => (
+            <View key={log.id} style={styles.logRow}>
+              <Text style={styles.logStage}>{log.stageName}</Text>
+              <Text style={styles.logTime}>{formatDateTime(log.createdAt)}</Text>
+              {log.remarks ? <Text style={styles.logRemarks}>{log.remarks}</Text> : null}
+              {log.mediaUrls?.length ? (
+                <View style={styles.logMedia}>
+                  {log.mediaUrls.slice(0, 4).map((uri) => (
+                    <Image key={uri} source={{ uri }} style={styles.logThumb} resizeMode="cover" />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -88,4 +109,12 @@ const styles = StyleSheet.create({
   marker_pending: { backgroundColor: colors.surfaceMuted },
   title_pending: { color: colors.textMuted },
   title_cancelled: { color: colors.danger },
+  logsWrap: { marginTop: 10, gap: 8, borderTopWidth: 1, borderTopColor: colors.borderLight, paddingTop: 10 },
+  logsTitle: { fontSize: 13, fontWeight: '800', color: colors.textPrimary },
+  logRow: { gap: 2, backgroundColor: colors.background, borderRadius: 10, padding: 10 },
+  logStage: { fontSize: 12, fontWeight: '800', color: colors.textPrimary },
+  logTime: { fontSize: 11, color: colors.textMuted },
+  logRemarks: { fontSize: 12, color: colors.textSecondary },
+  logMedia: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  logThumb: { width: 56, height: 56, borderRadius: 8 },
 });

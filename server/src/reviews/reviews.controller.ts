@@ -1,15 +1,17 @@
-import { Controller, Get, Post, Param, Patch, Delete, Req, UseGuards, Query, Body } from '@nestjs/common';
+import { Controller, Get, Post, Param, Patch, Delete, Req, UnauthorizedException, UseGuards, Query, Body } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { ReviewsService } from './reviews.service';
 
 @Controller('reviews')
 export class ReviewsController {
   constructor(private readonly reviews: ReviewsService) {}
 
-  private userId(req: Request & { user?: { sub?: string } }): string {
+  private userId(req: Request & { user?: { sub?: string; role?: string } }): string {
     const id = req.user?.sub;
-    if (!id) throw new Error('Unauthorized');
+    if (!id) throw new UnauthorizedException('Unauthorized');
     return id;
   }
 
@@ -48,6 +50,13 @@ export class ReviewsController {
   async delete(@Req() req: Request & { user?: { sub?: string } }, @Param('id') id: string) {
     await this.reviews.delete(id, this.userId(req));
     return { ok: true };
+  }
+
+  @Post(':id/reply')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GARAGE_OWNER', 'ADMIN')
+  async reply(@Req() req: Request & { user?: { sub?: string; role?: string } }, @Param('id') id: string, @Body() dto: { reply?: string; garageReply?: string }) {
+    return this.reviews.reply(id, this.userId(req), dto.reply ?? dto.garageReply ?? '', req.user?.role);
   }
 }
 

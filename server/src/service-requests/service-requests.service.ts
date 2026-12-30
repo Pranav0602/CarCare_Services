@@ -21,9 +21,20 @@ import {
   serviceRequests,
   serviceTrackingLogs,
   customerAddresses,
+  users as usersTable,
   vehicles as vehiclesTable,
   garages as garagesTable,
 } from '../infra/database/schema';
+
+export interface GarageActor {
+  userId: string;
+  role?: string;
+}
+
+export function computeQuoteTotal(items: Array<{ qty?: number; unit_price?: number; unitPrice?: number }>, tax?: number | string | null): number {
+  const subtotal = (items ?? []).reduce((sum, i) => sum + Math.max(1, Math.round(i.qty ?? 1)) * Number(i.unit_price ?? i.unitPrice ?? 0), 0);
+  return Math.round((subtotal + Number(tax ?? 0)) * 100) / 100;
+}
 
 export type Stage = 'REQUESTED' | 'QUOTED' | 'CHECKED_IN' | 'IN_PROGRESS' | 'READY' | 'COMPLETED' | 'CANCELLED';
 
@@ -142,11 +153,24 @@ export class ServiceRequestsService {
 
   async getGarageOwnerId(garageId: string): Promise<string | undefined> {
     const [garage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, garageId)).limit(1);
-    return garage?.ownerId;
+    return garage?.ownerId ?? undefined;
   }
 
   private async garageOwnerId(garageId: string): Promise<string | undefined> {
     return this.getGarageOwnerId(garageId);
+  }
+
+  /** When an actor is supplied, GARAGE_OWNER must own the request's garage (ADMIN bypasses). */
+  async assertGarageActor(request: ServiceRequest, actor?: GarageActor): Promise<void> {
+    if (!actor) return;
+    if (actor.role === 'ADMIN') return;
+    const ownerId = await this.garageOwnerId(request.garageId);
+    if (!ownerId || ownerId !== actor.userId) throw new ForbiddenException('Not the garage owner of this service request');
+  }
+
+  async pushToGarageOwner(garageId: string, title: string, body: string, data?: Record<string, unknown>): Promise<void> {
+    const ownerId = await this.garageOwnerId(garageId);
+    if (ownerId) await this.push.sendToUser(ownerId, title, body, data).catch(() => undefined);
   }
 
   // ------------------------------------------------------------------ create
@@ -221,7 +245,9 @@ export class ServiceRequestsService {
     });
 
     this.gateway.emitServiceStatus(customerId, { requestId: request.id, status: 'PENDING', stage: 'REQUESTED' });
+    this.gateway.emitGarageStatus(dto.garageId, { requestId: request.id, status: 'PENDING', stage: 'REQUESTED', garageId: dto.garageId });
     await this.push.sendToUser(customerId, 'Service request received', `We received your request with ${garage.name}.`);
+    await this.pushToGarageOwner(dto.garageId, 'New service request', `New ${serviceType === 'PACKAGE' ? (dto.servicePackage ?? 'package') : 'diagnostic'} request from a customer.`, { requestId: request.id });
 
     const expiryMinutes = Number(this.config.get('SERVICE_REQUEST_EXPIRY_MINUTES', '30'));
     await this.queues.enqueueServiceRequestExpiry(request.id, expiryMinutes);
@@ -230,53 +256,59 @@ export class ServiceRequestsService {
 
   // ------------------------------------------------------------------ garage
 
-  async accept(garageId: string, requestId: string): Promise<ServiceRequest> {
+  async accept(garageId: string, requestId: string, actor?: GarageActor): Promise<ServiceRequest> {
     const request = await this.assertParticipant(requestId, undefined, garageId);
+    await this.assertGarageActor(request, actor);
     if (request.status !== 'PENDING') throw new BadRequestException('Service request is not in PENDING state');
 
-    await this.db.db.update(serviceRequests).set({ status: 'QUOTED' }).where(eq(serviceRequests.id, requestId));
+    await this.db.db.update(serviceRequests).set({ status: 'QUOTED', acceptedAt: new Date() }).where(eq(serviceRequests.id, requestId));
     await this.addTrackingLog(requestId, 'QUOTED', { remarks: 'Request accepted by garage' });
 
     this.gateway.emitServiceStatus(request.customerId, { requestId, status: 'QUOTED', stage: 'QUOTED', garageId });
     this.gateway.emitGarageStatus(garageId, { requestId, status: 'QUOTED', stage: 'QUOTED' });
+    await this.push.sendToUser(request.customerId, 'Request accepted', 'The garage accepted your request and is preparing a quote.').catch(() => undefined);
     return this.getRequestById(requestId);
   }
 
-  async sendQuote(garageId: string, requestId: string, dto: { items: QuoteItemDto[]; tax?: number; total?: number }): Promise<Quote> {
+  async sendQuote(garageId: string, requestId: string, dto: { items: QuoteItemDto[]; tax?: number; total?: number; notes?: string; validUntil?: string }, actor?: GarageActor): Promise<Quote> {
     const request = await this.assertParticipant(requestId, undefined, garageId);
-    if (request.status !== 'QUOTED') throw new BadRequestException('Service request is not in QUOTED state');
+    await this.assertGarageActor(request, actor);
+    if (request.status !== 'QUOTED' && request.status !== 'PENDING') throw new BadRequestException('Service request is not in QUOTED state');
     if (!dto.items?.length) throw new BadRequestException('Quote requires at least one item');
 
-    const [quote] = await this.db.db
-      .insert(quotes)
-      .values({
-        serviceRequestId: requestId,
-        garageId,
-        items: dto.items.map((item) => ({
-          description: item.description,
-          qty: Math.max(1, Math.round(item.qty ?? 1)),
-          unit_price: Number(item.unitPrice ?? 0),
-        })),
-        tax: String(dto.tax ?? 0),
-        total: dto.total !== undefined ? String(dto.total) : undefined,
-        status: 'PENDING',
-      })
-      .returning();
-    if (!quote) throw new BadRequestException('Failed to create quote');
+    const normalized = dto.items.map((item) => ({
+      description: item.description,
+      qty: Math.max(1, Math.round(item.qty ?? 1)),
+      unit_price: Number(item.unitPrice ?? 0),
+    }));
+    const tax = dto.tax ?? 0;
+    const total = computeQuoteTotal(normalized, tax);
+    const validUntil = dto.validUntil ? new Date(dto.validUntil) : undefined;
+    if (validUntil && Number.isNaN(validUntil.getTime())) throw new BadRequestException('validUntil must be a valid timestamp');
 
-    this.gateway.emitQuoteSubmitted(request.customerId, {
-      requestId,
-      quoteId: quote.id,
-      garageId,
-      total: quote.total ?? null,
-      status: 'PENDING',
-    });
-    await this.push.sendToUser(request.customerId, 'New quote', 'Garage sent you an itemized estimate. Review it now.');
+    const [existing] = await this.db.db.select().from(quotes).where(eq(quotes.serviceRequestId, requestId)).limit(1);
+    let quote: Quote;
+    if (existing) {
+      if (existing.status !== 'PENDING') throw new BadRequestException('Quote is not in PENDING state');
+      const [updated] = await this.db.db.update(quotes).set({ items: normalized, tax: String(tax), total: String(total), notes: dto.notes, validUntil, revisionCount: (existing.revisionCount ?? 0) + 1, updatedAt: new Date() }).where(eq(quotes.id, existing.id)).returning();
+      quote = updated as Quote;
+    } else {
+      const [created] = await this.db.db
+        .insert(quotes)
+        .values({ serviceRequestId: requestId, garageId, items: normalized, tax: String(tax), total: String(total), status: 'PENDING', notes: dto.notes, validUntil })
+        .returning();
+      if (!created) throw new BadRequestException('Failed to create quote');
+      quote = created as Quote;
+    }
+
+    this.gateway.emitQuoteSubmitted(request.customerId, { requestId, quoteId: quote.id, garageId, total: quote.total ?? total, status: 'PENDING' });
+    await this.push.sendToUser(request.customerId, 'New quote', 'Garage sent you an itemized estimate. Review it now.').catch(() => undefined);
     return quote;
   }
 
-  async updateQuoteItems(garageId: string, requestId: string, items: QuoteItemDto[]): Promise<Quote> {
+  async updateQuoteItems(garageId: string, requestId: string, items: QuoteItemDto[], opts?: { tax?: number; total?: number; notes?: string; validUntil?: string }, actor?: GarageActor): Promise<Quote> {
     const request = await this.assertParticipant(requestId, undefined, garageId);
+    await this.assertGarageActor(request, actor);
     const [quote] = await this.db.db.select().from(quotes).where(eq(quotes.serviceRequestId, requestId)).limit(1);
     if (!quote) throw new NotFoundException('Quote not found');
     if (quote.status !== 'PENDING') throw new BadRequestException('Quote is not in PENDING state');
@@ -286,46 +318,65 @@ export class ServiceRequestsService {
       qty: Math.max(1, Math.round(item.qty ?? 1)),
       unit_price: Number(item.unitPrice ?? 0),
     }));
+    const tax = opts?.tax !== undefined ? opts.tax : Number(quote.tax ?? 0);
+    const total = computeQuoteTotal(normalized, tax);
+    const validUntil = opts?.validUntil ? new Date(opts.validUntil) : quote.validUntil ?? undefined;
     const [updated] = await this.db.db
       .update(quotes)
-      .set({ items: normalized })
+      .set({ items: normalized, tax: String(tax), total: String(total), notes: opts?.notes ?? quote.notes ?? undefined, validUntil, revisionCount: (quote.revisionCount ?? 0) + 1, updatedAt: new Date() })
       .where(eq(quotes.id, quote.id))
       .returning();
 
-    this.gateway.emitQuoteUpdated(request.customerId, {
-      requestId,
-      quoteId: quote.id,
-      status: 'PENDING',
-      total: updated.total,
-    });
+    const payload = { requestId, quoteId: quote.id, status: 'PENDING' as const, total: updated.total };
+    this.gateway.emitQuoteUpdated(request.customerId, payload);
+    this.gateway.emitQuoteUpdatedToGarage(garageId, payload);
+    await this.push.sendToUser(request.customerId, 'Quote updated', 'The garage revised your quote. Review the new total.').catch(() => undefined);
     return updated as Quote;
   }
 
-  async markStage(garageId: string, requestId: string, dto: MarkStageDto): Promise<ServiceRequest> {
+  async markStage(garageId: string, requestId: string, dto: MarkStageDto, actor?: GarageActor): Promise<ServiceRequest> {
     const request = await this.assertParticipant(requestId, undefined, garageId);
+    await this.assertGarageActor(request, actor);
     if (dto.stage === 'REQUESTED' || dto.stage === 'CHECKED_IN' || dto.stage === 'CANCELLED') {
       throw new BadRequestException(`Stage '${dto.stage}' is not allowed here`);
     }
     const toStatus = STAGE_STATUS[dto.stage];
     this.assertForward(request.status, toStatus);
 
-    await this.db.db.update(serviceRequests).set({ status: toStatus }).where(eq(serviceRequests.id, requestId));
+    const patch: Partial<ServiceRequest> = { status: toStatus };
+    if (toStatus === 'COMPLETED') {
+      patch.completedAt = new Date();
+      const [quote] = await this.db.db.select().from(quotes).where(eq(quotes.serviceRequestId, requestId)).limit(1);
+      const amount = quote?.total ? Number(quote.total) : Number(request.totalAmount ?? 0);
+      if (amount > 0) {
+        patch.totalAmount = String(amount);
+        const [garage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, garageId)).limit(1);
+        const rate = Number(garage?.commissionRate ?? 10);
+        patch.commissionAmount = String(Math.round(amount * (rate / 100) * 100) / 100);
+      }
+    }
+    await this.db.db.update(serviceRequests).set(patch).where(eq(serviceRequests.id, requestId));
     await this.addTrackingLog(requestId, dto.stage, { remarks: dto.remarks, mediaUrls: dto.mediaUrls });
 
     this.gateway.emitServiceStatus(request.customerId, { requestId, status: toStatus, stage: dto.stage, garageId });
     this.gateway.emitGarageStatus(garageId, { requestId, status: toStatus, stage: dto.stage });
+    await this.push.sendToUser(request.customerId, `Status: ${toStatus}`, dto.remarks?.trim() || `Your service is now ${toStatus}.`).catch(() => undefined);
     return this.getRequestById(requestId);
   }
 
-  async garageCancel(garageId: string, requestId: string): Promise<ServiceRequest> {
+  async garageCancel(garageId: string, requestId: string, reason?: string, actor?: GarageActor): Promise<ServiceRequest> {
     const request = await this.assertParticipant(requestId, undefined, garageId);
+    await this.assertGarageActor(request, actor);
     if (request.status === 'COMPLETED' || request.status === 'CANCELLED') {
       throw new BadRequestException('Cannot cancel a completed service request');
     }
-    await this.db.db.update(serviceRequests).set({ status: 'CANCELLED' }).where(eq(serviceRequests.id, requestId));
-    await this.addTrackingLog(requestId, 'CANCELLED', { remarks: 'Cancelled by garage' });
+    const cleanReason = reason?.trim();
+    if (!cleanReason) throw new BadRequestException('A cancellation reason is required');
+    await this.db.db.update(serviceRequests).set({ status: 'CANCELLED', cancelledByRole: 'GARAGE_OWNER', cancellationReason: cleanReason }).where(eq(serviceRequests.id, requestId));
+    await this.addTrackingLog(requestId, 'CANCELLED', { remarks: `Cancelled by garage: ${cleanReason}` });
     this.gateway.emitServiceStatus(request.customerId, { requestId, status: 'CANCELLED', stage: 'CANCELLED', garageId });
     this.gateway.emitGarageStatus(garageId, { requestId, status: 'CANCELLED', stage: 'CANCELLED' });
+    await this.push.sendToUser(request.customerId, 'Booking cancelled by garage', cleanReason).catch(() => undefined);
     return this.getRequestById(requestId);
   }
 
@@ -371,10 +422,11 @@ export class ServiceRequestsService {
     if (request.status === 'COMPLETED' || request.status === 'CANCELLED') {
       throw new BadRequestException('Cannot cancel a completed service request');
     }
-    await this.db.db.update(serviceRequests).set({ status: 'CANCELLED' }).where(eq(serviceRequests.id, requestId));
+    await this.db.db.update(serviceRequests).set({ status: 'CANCELLED', cancelledByRole: 'CUSTOMER', cancellationReason: reason?.trim() || undefined }).where(eq(serviceRequests.id, requestId));
     await this.addTrackingLog(requestId, 'CANCELLED', { remarks: reason });
     this.gateway.emitServiceStatus(customerId, { requestId, status: 'CANCELLED', stage: 'CANCELLED', garageId: request.garageId });
     this.gateway.emitGarageStatus(request.garageId, { requestId, status: 'CANCELLED', stage: 'CANCELLED' });
+    await this.pushToGarageOwner(request.garageId, 'Booking cancelled', reason?.trim() || 'The customer cancelled this booking.');
     return this.getRequestById(requestId);
   }
 
@@ -410,6 +462,13 @@ export class ServiceRequestsService {
         scheduleDate: serviceRequests.scheduleDate,
         addressId: serviceRequests.addressId,
         totalAmount: serviceRequests.totalAmount,
+        cancelledByRole: serviceRequests.cancelledByRole,
+        cancellationReason: serviceRequests.cancellationReason,
+        acceptedAt: serviceRequests.acceptedAt,
+        completedAt: serviceRequests.completedAt,
+        assignedGarageNotes: serviceRequests.assignedGarageNotes,
+        commissionAmount: serviceRequests.commissionAmount,
+        payoutStatus: serviceRequests.payoutStatus,
         createdAt: serviceRequests.createdAt,
         updatedAt: serviceRequests.updatedAt,
         garageName: garagesTable.name,
@@ -450,7 +509,96 @@ export class ServiceRequestsService {
       })
       .returning();
     if (!message) throw new BadRequestException('Failed to add message');
-    return message as ServiceMessage;
+    const msg = message as ServiceMessage;
+    const payload = { requestId, message: msg };
+    if (dto.senderRole === 'CUSTOMER') {
+      this.gateway.emitMessageNew(this.gateway.getGarageRoom(request.garageId), payload);
+      await this.pushToGarageOwner(request.garageId, 'New message', dto.content.slice(0, 120), { requestId });
+    } else if (dto.senderRole === 'GARAGE_OWNER') {
+      this.gateway.emitMessageNew(this.gateway.getCustomerRoom(request.customerId), payload);
+      await this.push.sendToUser(request.customerId, 'New message from garage', dto.content.slice(0, 120), { requestId }).catch(() => undefined);
+    } else {
+      this.gateway.emitMessageNew(this.gateway.getCustomerRoom(request.customerId), payload);
+      this.gateway.emitMessageNew(this.gateway.getGarageRoom(request.garageId), payload);
+    }
+    return msg;
+  }
+
+  // ------------------------------------------------------------------ garage reads
+
+  async listForGarageOwner(ownerId: string, filters?: { garageId?: string; status?: ServiceStatus; serviceType?: string; dateFrom?: string; dateTo?: string; search?: string; limit?: number; offset?: number }) {
+    const myGarages = await this.db.db.select().from(garagesTable).where(eq(garagesTable.ownerId, ownerId));
+    const garageIds = myGarages.filter((g) => !filters?.garageId || g.id === filters.garageId).map((g) => g.id);
+    if (!garageIds.length) return [];
+    const limit = Math.max(1, Math.min(100, filters?.limit ?? 50));
+    const offset = Math.max(0, filters?.offset ?? 0);
+    let rows = await this.db.db.select().from(serviceRequests).where(sql`${serviceRequests.garageId} = ANY(${garageIds}::uuid[])`).orderBy(sql`${serviceRequests.createdAt} DESC`);
+    if (filters?.status) rows = rows.filter((r) => r.status === filters.status);
+    if (filters?.serviceType) rows = rows.filter((r) => r.serviceType === filters.serviceType);
+    if (filters?.dateFrom) rows = rows.filter((r) => !r.createdAt || new Date(r.createdAt) >= new Date(filters.dateFrom as string));
+    if (filters?.dateTo) rows = rows.filter((r) => !r.createdAt || new Date(r.createdAt) <= new Date(filters.dateTo as string));
+    const enriched = await Promise.all(rows.map(async (r) => this.enrichGarageRequest(r)));
+    const searched = filters?.search
+      ? enriched.filter((e) => {
+          const s = filters.search!.toLowerCase();
+          return [e.customerName, e.customerPhone, e.vehicle?.licensePlate, e.request.servicePackage, e.request.id].some((v) => (v ?? '').toLowerCase().includes(s));
+        })
+      : enriched;
+    return searched.slice(offset, offset + limit);
+  }
+
+  async enrichGarageRequest(request: ServiceRequest) {
+    const [customer] = await this.db.db.select().from(usersTable).where(eq(usersTable.id, request.customerId)).limit(1).catch(() => []);
+    const [vehicle] = await this.db.db.select().from(vehiclesTable).where(eq(vehiclesTable.id, request.vehicleId)).limit(1).catch(() => []);
+    const [garage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, request.garageId)).limit(1).catch(() => []);
+    let address: unknown = null;
+    if (request.addressId) {
+      const [addr] = await this.db.db.select().from(customerAddresses).where(eq(customerAddresses.id, request.addressId)).limit(1).catch(() => []);
+      address = addr ?? null;
+    }
+    const [quote] = await this.db.db.select().from(quotes).where(eq(quotes.serviceRequestId, request.id)).limit(1).catch(() => []);
+    let unread = 0;
+    try {
+      const msgs = await this.db.db.select({ id: serviceMessages.id }).from(serviceMessages).where(and(eq(serviceMessages.serviceRequestId, request.id), eq(serviceMessages.isRead, false), sql`${serviceMessages.senderRole} = 'CUSTOMER'`));
+      unread = msgs.length;
+    } catch { unread = 0; }
+    return {
+      ...request,
+      request,
+      customerName: customer?.fullName ?? '',
+      customerPhone: customer?.phone ?? null,
+      customer: customer ? { id: customer.id, fullName: customer.fullName, phone: customer.phone, email: customer.email } : null,
+      vehicle: vehicle ?? null,
+      garageName: garage?.name ?? '',
+      garage,
+      address,
+      latestQuote: quote ?? null,
+      unreadMessageCount: unread,
+    };
+  }
+
+  async getGarageJob(requestId: string, actor?: GarageActor) {
+    const request = await this.getRequestById(requestId);
+    await this.assertGarageActor(request, actor);
+    const enriched = await this.enrichGarageRequest(request);
+    const trackingLogs = await this.getTrackingLogs(requestId);
+    const messages = await this.db.db.select().from(serviceMessages).where(eq(serviceMessages.serviceRequestId, requestId)).orderBy(sql`${serviceMessages.createdAt} ASC`).catch(() => [] as ServiceMessage[]);
+    return { ...enriched, trackingLogs, messages };
+  }
+
+  async getTrackingLogs(requestId: string): Promise<Array<typeof serviceTrackingLogs.$inferSelect>> {
+    return this.db.db.select().from(serviceTrackingLogs).where(eq(serviceTrackingLogs.serviceRequestId, requestId)).orderBy(sql`${serviceTrackingLogs.createdAt} ASC`);
+  }
+
+  async assertViewer(requestId: string, viewerId: string, role: string): Promise<ServiceRequest> {
+    const request = await this.getRequestById(requestId);
+    if (role === 'ADMIN') return request;
+    if (role === 'CUSTOMER') {
+      if (request.customerId !== viewerId) throw new ForbiddenException('Not a participant of this service request');
+      return request;
+    }
+    await this.assertGarageActor(request, { userId: viewerId, role });
+    return request;
   }
 
   async listMessages(

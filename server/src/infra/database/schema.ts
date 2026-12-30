@@ -12,7 +12,9 @@ import {
   uuid,
   varchar,
   customType,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 /**
  * PostGIS geography column. The DDL migration (db/migrations/001_init.sql) defines it as
@@ -33,18 +35,29 @@ export const serviceStatusEnum = pgEnum(
 export const serviceTypeEnum = pgEnum('service_type', ['PACKAGE', 'CUSTOM_DIAGNOSTIC']);
 export const quoteStatusEnum = pgEnum('quote_status', ['PENDING', 'APPROVED', 'REJECTED']);
 
-export const users = pgTable('users', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  phone: varchar('phone', { length: 20 }).unique(),
-  email: varchar('email', { length: 255 }),
-  fullName: varchar('full_name', { length: 255 }).notNull().default(''),
-  avatarUrl: text('avatar_url'),
-  role: varchar('role', { length: 20 }).notNull().default('CUSTOMER'),
-  passwordHash: text('password_hash'),
-  isVerified: boolean('is_verified').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    phone: varchar('phone', { length: 20 }).unique(),
+    email: varchar('email', { length: 255 }),
+    fullName: varchar('full_name', { length: 255 }).notNull().default(''),
+    avatarUrl: text('avatar_url'),
+    role: varchar('role', { length: 20 }).notNull().default('CUSTOMER'),
+    passwordHash: text('password_hash'),
+    isVerified: boolean('is_verified').notNull().default(false),
+    accountStatus: varchar('account_status', { length: 20 }).notNull().default('ACTIVE'),
+    suspensionReason: text('suspension_reason'),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    // FK to users(id) is declared in migration 003 (self-reference; kept as plain uuid here to avoid circular inference).
+    suspendedBy: uuid('suspended_by'),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('users_email_lower_unique').on(sql`lower(${t.email})`).where(sql`${t.email} IS NOT NULL`)],
+);
 
 export const vehicles = pgTable('vehicles', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -62,7 +75,7 @@ export const vehicles = pgTable('vehicles', {
 
 export const garages = pgTable('garages', {
   id: uuid('id').primaryKey().defaultRandom(),
-  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'set null' }),
+  ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
   name: varchar('name', { length: 255 }).notNull(),
   description: text('description'),
   phone: varchar('phone', { length: 20 }),
@@ -76,6 +89,18 @@ export const garages = pgTable('garages', {
   location: geographyPoint('location'),
   /** GARAGE_DROPOFF (default) | MOBILE_SERVICE. Controls whether a customer service address is required. */
   fulfillmentType: varchar('fulfillment_type', { length: 20 }).notNull().default('GARAGE_DROPOFF'),
+  verificationStatus: varchar('verification_status', { length: 20 }).notNull().default('PENDING'),
+  rejectionReason: text('rejection_reason'),
+  verifiedBy: uuid('verified_by').references(() => users.id, { onDelete: 'set null' }),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  isAcceptingOrders: boolean('is_accepting_orders').notNull().default(true),
+  serviceRadiusKm: integer('service_radius_km').default(10),
+  commissionRate: decimal('commission_rate', { precision: 5, scale: 2 }).notNull().default('10.00'),
+  businessLicenseUrl: text('business_license_url'),
+  verificationDocs: text('verification_docs').array(),
+  coverImageUrl: text('cover_image_url'),
+  galleryUrls: text('gallery_urls').array(),
+  city: varchar('city', { length: 100 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -117,6 +142,13 @@ export const serviceRequests = pgTable('service_requests', {
   /** Customer service address for MOBILE_SERVICE fulfillment; null for garage drop-off. */
   addressId: uuid('address_id').references(() => customerAddresses.id, { onDelete: 'set null' }),
   totalAmount: decimal('total_amount', { precision: 10, scale: 2 }),
+  cancelledByRole: varchar('cancelled_by_role', { length: 20 }),
+  cancellationReason: text('cancellation_reason'),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  assignedGarageNotes: text('assigned_garage_notes'),
+  commissionAmount: decimal('commission_amount', { precision: 10, scale: 2 }),
+  payoutStatus: varchar('payout_status', { length: 20 }).notNull().default('UNSETTLED'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -153,6 +185,9 @@ export const quotes = pgTable('quotes', {
   tax: decimal('tax', { precision: 10, scale: 2 }).default('0'),
   total: decimal('total', { precision: 10, scale: 2 }),
   status: quoteStatusEnum('status').notNull().default('PENDING'),
+  notes: text('notes'),
+  validUntil: timestamp('valid_until', { withTimezone: true }),
+  revisionCount: integer('revision_count').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -173,6 +208,9 @@ export const reviews = pgTable('reviews', {
   customerId: uuid('customer_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   rating: integer('rating').notNull(),
   comment: text('comment'),
+  garageReply: text('garage_reply'),
+  garageRepliedAt: timestamp('garage_replied_at', { withTimezone: true }),
+  isHidden: boolean('is_hidden').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -186,6 +224,37 @@ export const serviceMessages = pgTable('service_messages', {
   isRead: boolean('is_read').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    actorRole: varchar('actor_role', { length: 20 }),
+    action: varchar('action', { length: 100 }).notNull(),
+    entityType: varchar('entity_type', { length: 50 }).notNull(),
+    entityId: uuid('entity_id'),
+    metadata: jsonb('metadata'),
+    ipAddress: varchar('ip_address', { length: 64 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_audit_logs_entity').on(t.entityType, t.entityId),
+    index('idx_audit_logs_actor').on(t.actorId),
+    index('idx_audit_logs_created').on(t.createdAt),
+  ],
+);
+
+export const platformSettings = pgTable('platform_settings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: varchar('key', { length: 100 }).notNull().unique(),
+  value: text('value'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type PlatformSetting = typeof platformSettings.$inferSelect;
 
 export type User = typeof users.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
@@ -202,3 +271,7 @@ export type CustomerAddress = typeof customerAddresses.$inferSelect;
 export type ServiceStatus = 'PENDING' | 'QUOTED' | 'ACCEPTED' | 'IN_PROGRESS' | 'READY' | 'COMPLETED' | 'CANCELLED';
 export type ServiceType = 'PACKAGE' | 'CUSTOM_DIAGNOSTIC';
 export type QuoteStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type UserRole = 'CUSTOMER' | 'GARAGE_OWNER' | 'ADMIN';
+export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+export type GarageVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+export type PayoutStatus = 'UNSETTLED' | 'PENDING' | 'PAID' | 'HELD';

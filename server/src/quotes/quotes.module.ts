@@ -3,11 +3,11 @@ import { ServiceRequestsModule } from '../service-requests/service-requests.modu
 import { DatabaseModule } from '../infra/database/database.module';
 import { SocketsModule } from '../infra/sockets/sockets.module';
 import { QuotesService } from './quotes.service';
-import { QuotesController } from './quotes.controller';
+import { QuotesController, QuotePatchController } from './quotes.controller';
 
 @Module({
   imports: [ServiceRequestsModule, DatabaseModule, SocketsModule],
-  controllers: [QuotesController],
+  controllers: [QuotesController, QuotePatchController],
   providers: [QuotesService],
 })
 export class QuotesModule {}

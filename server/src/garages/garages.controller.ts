@@ -2,23 +2,24 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
-  NotFoundException,
   Param,
   Patch,
   Post,
   Query,
   Req,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { Request } from 'express';
-import { DatabaseService } from '../infra/database/database.service';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt.guard';
 import { RateLimitGuard } from '../common/guards/rate-limit.guard';
 import { RateLimit } from '../common/decorators/rate-limit.decorator';
 import { GaragesService, NearbyGarage, SearchGaragesDto } from './garages.service';
+import { CreateGarageDto, UpdateGarageDto, SubmitVerificationDto } from './dtos/garage-dtos';
 import { User } from '../infra/database/schema';
 
 function parseNumber(value: unknown, fallback?: number): number | undefined {
@@ -41,13 +42,15 @@ function parseQuery(query: Record<string, unknown>): SearchGaragesDto {
   };
 }
 
+type AuthedReq = Request & { user?: { sub?: string; role?: string } };
+
 @Controller('garages')
 export class GaragesController {
-  constructor(private readonly db: DatabaseService, private readonly garages: GaragesService) {}
+  constructor(private readonly garages: GaragesService) {}
 
-  private getUserId(req: Request & { user?: { sub?: string } }): string {
+  private getUserId(req: AuthedReq): string {
     const id = req.user?.sub;
-    if (!id) throw new Error('Unauthorized');
+    if (!id) throw new UnauthorizedException('Unauthorized');
     return id;
   }
 
@@ -56,10 +59,16 @@ export class GaragesController {
   @RateLimit({ key: 'garages.search-nearby', limit: 60, ttlSeconds: 60 })
   async searchNearby(@Query() query: Record<string, unknown>): Promise<NearbyGarage[]> {
     const dto = parseQuery(query);
-    if (!dto.latitude || !dto.longitude) {
-      throw new BadRequestException('latitude and longitude are required');
-    }
+    if (!dto.latitude || !dto.longitude) throw new BadRequestException('latitude and longitude are required');
     return this.garages.searchNearby(dto);
+  }
+
+  /** Must precede `:id` so "mine" is not captured as an id. */
+  @Get('mine')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GARAGE_OWNER', 'ADMIN')
+  async listMine(@Req() req: AuthedReq) {
+    return this.garages.listMine(this.getUserId(req));
   }
 
   @Get(':id')
@@ -72,52 +81,38 @@ export class GaragesController {
     return this.garages.listGarageServices(id);
   }
 
+  @Get(':id/dashboard')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GARAGE_OWNER', 'ADMIN')
+  async dashboard(@Req() req: AuthedReq, @Param('id') id: string) {
+    return this.garages.getDashboard(id, this.getUserId(req), req.user?.role);
+  }
+
   @Post()
-  @UseGuards(JwtAuthGuard)
-  @UseGuards(RolesGuard)
-  @Roles('GARAGE_OWNER')
-  async createGarage(
-    @Req() req: Request & { user?: { sub?: string } },
-    @Body() dto: {
-      name: string;
-      description?: string;
-      phone?: string;
-      address?: string;
-      latitude?: number;
-      longitude?: number;
-      operatingHours?: Record<string, Array<{ open: string; close: string }>>;
-      isVerified?: boolean;
-    },
-  ) {
-    return this.garages.createGarage(this.getUserId(req), dto);
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GARAGE_OWNER', 'ADMIN')
+  async createGarage(@Req() req: AuthedReq, @Body() dto: CreateGarageDto) {
+    return this.garages.createGarage(this.getUserId(req), dto as unknown as Record<string, unknown>);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard)
-  @UseGuards(RolesGuard)
-  @Roles('GARAGE_OWNER')
-  async updateGarage(
-    @Req() req: Request & { user?: { sub?: string } },
-    @Param('id') id: string,
-    @Body() dto: Partial<{
-      name: string;
-      description: string;
-      phone: string;
-      address: string;
-      latitude: number;
-      longitude: number;
-      operatingHours: unknown;
-      isVerified: boolean;
-    }>,
-  ) {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GARAGE_OWNER', 'ADMIN')
+  async updateGarage(@Req() req: AuthedReq, @Param('id') id: string, @Body() dto: UpdateGarageDto) {
     const garage = await this.garages.findById(id);
     const userId = this.getUserId(req);
-    if (garage.ownerId !== userId) {
-      throw new Error('Not the garage owner');
+    if (req.user?.role !== 'ADMIN' && garage.ownerId !== userId) {
+      throw new ForbiddenException('Not the garage owner');
     }
-    return this.garages.updateGarage(id, dto);
+    return this.garages.updateGarage(id, dto as unknown as Partial<User>);
+  }
+
+  @Post(':id/submit-verification')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GARAGE_OWNER', 'ADMIN')
+  async submitVerification(@Req() req: AuthedReq, @Param('id') id: string, @Body() dto: SubmitVerificationDto) {
+    return this.garages.submitVerification(id, this.getUserId(req), req.user?.role, dto);
   }
 }
 
 export type { User };
-

@@ -25,6 +25,7 @@ type ScreenState = 'idle' | 'loading' | 'success' | 'error';
 export default function VerifyOtp() {
   const params = useLocalSearchParams();
   const phone = (params.phone as string) ?? '';
+  const portal = ((params.portal as string) === 'GARAGE_OWNER' ? 'GARAGE_OWNER' : 'CUSTOMER') as 'CUSTOMER' | 'GARAGE_OWNER';
   const requestOtp = useAuthStore((s) => s.requestOtp);
   const verifyOtp = useAuthStore((s) => s.verifyOtp);
 
@@ -62,7 +63,7 @@ export default function VerifyOtp() {
     setState('loading');
     setError(null);
     try {
-      await verifyOtp(phone.trim(), trimmedCode);
+      await verifyOtp(phone.trim(), trimmedCode, portal);
       setState('success');
       // Root routing decides onboarding vs home; go to root resolver.
       router.replace('/');
@@ -71,7 +72,7 @@ export default function VerifyOtp() {
       setError((err as Error)?.message || 'Invalid code. You can retry while it is still valid, or resend.');
       // A wrong OTP does NOT consume the code; keep it enterable for retry.
     }
-  }, [code, phone, verifyOtp]);
+  }, [code, phone, verifyOtp, portal]);
 
   const onResend = useCallback(async () => {
     if (resending || resendIn > 0) return;

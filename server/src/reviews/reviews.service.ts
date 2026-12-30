@@ -1,11 +1,19 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql, and } from 'drizzle-orm';
 import { DatabaseService } from '../infra/database/database.service';
 import { Review, reviews, serviceRequests, garages as garagesTable } from '../infra/database/schema';
 
 @Injectable()
 export class ReviewsService {
   constructor(private readonly db: DatabaseService) {}
+
+  /** Recompute garage.rating_avg/total_reviews from visible reviews (trigger also does this in DB). */
+  async recalculateGarageRating(garageId: string): Promise<void> {
+    const rows = await this.db.db.select({ rating: reviews.rating }).from(reviews).where(and(eq(reviews.garageId, garageId), eq(reviews.isHidden, false)));
+    const count = rows.length;
+    const avg = count ? Math.round((rows.reduce((s, r) => s + r.rating, 0) / count) * 100) / 100 : null;
+    await this.db.db.update(garagesTable).set({ ratingAvg: avg !== null ? String(avg.toFixed(2)) : null, totalReviews: count, updatedAt: new Date() }).where(eq(garagesTable.id, garageId));
+  }
 
   async listByGarage(
     garageId: string,
@@ -17,7 +25,7 @@ export class ReviewsService {
     const rows = await this.db.db
       .select()
       .from(reviews)
-      .where(eq(reviews.garageId, garageId))
+      .where(and(eq(reviews.garageId, garageId), eq(reviews.isHidden, false)))
       .orderBy(sql`${reviews.createdAt} DESC`)
       .limit(limit)
       .offset(offset);
@@ -60,7 +68,21 @@ export class ReviewsService {
         comment: dto.comment?.trim() || undefined,
       })
       .returning();
+    await this.recalculateGarageRating(sr.garageId).catch(() => undefined);
     return review as Review;
+  }
+
+  async reply(reviewId: string, garageOwnerId: string, reply: string, role?: string): Promise<Review> {
+    const [review] = await this.db.db.select().from(reviews).where(eq(reviews.id, reviewId)).limit(1);
+    if (!review) throw new NotFoundException('Review not found');
+    if (role !== 'ADMIN') {
+      const [garage] = await this.db.db.select({ ownerId: garagesTable.ownerId }).from(garagesTable).where(eq(garagesTable.id, review.garageId)).limit(1);
+      if (!garage || garage.ownerId !== garageOwnerId) throw new ForbiddenException('Not the garage owner of this review');
+    }
+    const text = reply?.trim();
+    if (!text) throw new BadRequestException('Reply text is required');
+    const [updated] = await this.db.db.update(reviews).set({ garageReply: text, garageRepliedAt: new Date() }).where(eq(reviews.id, reviewId)).returning();
+    return updated as Review;
   }
 
   async update(reviewId: string, customerId: string, dto: { rating?: number; comment?: string }): Promise<Review> {
@@ -75,6 +97,7 @@ export class ReviewsService {
       })
       .where(eq(reviews.id, reviewId))
       .returning();
+    await this.recalculateGarageRating(review.garageId).catch(() => undefined);
     return updated as Review;
   }
 
@@ -83,5 +106,6 @@ export class ReviewsService {
     if (!review) throw new NotFoundException('Review not found');
     if (review.customerId !== customerId) throw new ForbiddenException('Not your review');
     await this.db.db.delete(reviews).where(eq(reviews.id, reviewId));
+    await this.recalculateGarageRating(review.garageId).catch(() => undefined);
   }
 }

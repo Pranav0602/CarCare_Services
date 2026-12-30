@@ -10,7 +10,7 @@ export interface UploadAsset {
 }
 
 export interface PresignedUploader {
-  presigned: (dto: { type: 'issue-images' | 'garage-media' | 'avatar' | 'invoice' | 'customer-photo'; contextId?: string; count?: number; mimeType?: string }) => Promise<{ urls: string[] }>;
+  presigned: (dto: { type: 'issue-images' | 'garage-media' | 'avatar' | 'invoice' | 'customer-photo' | 'verification-doc'; contextId?: string; count?: number; mimeType?: string }) => Promise<{ urls: string[] }>;
 }
 
 /** Permanent object URL from a presigned PUT URL (strip query + fragment). */

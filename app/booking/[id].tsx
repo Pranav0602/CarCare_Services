@@ -7,6 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ServiceTimeline } from '@/components/ServiceTimeline';
 import { QuoteReview } from '@/components/QuoteReview';
 import { useServiceRequest, useQuotes, useMessages, useVehicles, useGarage } from '@/hooks/queries';
+import { useQuery } from '@tanstack/react-query';
+import { serviceRequestsApi } from '@/api/endpoints';
 import { STATUS_LABELS } from '@/constants/services';
 import { formatDateTime, formatMoney, formatVehicleLabel } from '@/utils/formatters';
 import { colors, radius, cardShadow } from '@/theme';
@@ -39,6 +41,7 @@ export default function BookingDetail() {
   const { data: messages } = useMessages(requestId);
   const { data: vehicles } = useVehicles();
   const { data: garageData } = useGarage(request?.garageId);
+  const { data: trackingLogs } = useQuery({ queryKey: ['service-requests', requestId, 'tracking-logs'], queryFn: () => serviceRequestsApi.trackingLogs(requestId), enabled: !!requestId, refetchInterval: 5000 });
 
   const vehicle = useMemo(() => vehicles?.find((v) => v.id === request?.vehicleId), [vehicles, request?.vehicleId]);
   const garage = garageData?.garage;
@@ -171,7 +174,7 @@ export default function BookingDetail() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Service Timeline</Text>
-          <ServiceTimeline status={request.status} createdAt={request.createdAt} />
+          <ServiceTimeline status={request.status} createdAt={request.createdAt} trackingLogs={trackingLogs} />
         </View>
 
         {quote && isPendingOrQuoted ? (

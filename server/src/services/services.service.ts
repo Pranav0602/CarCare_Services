@@ -1,10 +1,16 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../infra/database/database.service';
 import { and, eq } from 'drizzle-orm';
-import { garageServices, servicesCatalog, GarageService, ServiceCatalog } from '../infra/database/schema';
+import { garageServices, servicesCatalog, garages as garagesTable, GarageService, ServiceCatalog } from '../infra/database/schema';
+
+export interface ServiceActor {
+  userId: string;
+  role?: string;
+}
 
 export interface CreateGarageServiceDto {
   name: string;
+  serviceId?: string;
   category?: string;
   basePrice?: number;
   estimatedDurationMins?: number;
@@ -73,8 +79,24 @@ export class ServicesService {
     return created as ServiceCatalog;
   }
 
-  async createService(garageId: string, dto: CreateGarageServiceDto): Promise<GarageService> {
-    const catalog = await this.getOrCreateCatalogService(dto);
+  async assertGarageOwner(garageId: string, actor?: ServiceActor): Promise<void> {
+    if (!actor) return;
+    if (actor.role === 'ADMIN') return;
+    const [garage] = await this.db.db.select({ ownerId: garagesTable.ownerId }).from(garagesTable).where(eq(garagesTable.id, garageId)).limit(1);
+    if (!garage) throw new NotFoundException('Garage not found');
+    if (garage.ownerId !== actor.userId) throw new ForbiddenException('Not the garage owner');
+  }
+
+  async createService(garageId: string, dto: CreateGarageServiceDto, actor?: ServiceActor): Promise<GarageService> {
+    await this.assertGarageOwner(garageId, actor);
+    let catalog: ServiceCatalog;
+    if (dto.serviceId) {
+      const [existing] = await this.db.db.select().from(servicesCatalog).where(eq(servicesCatalog.id, dto.serviceId)).limit(1);
+      if (!existing) throw new NotFoundException('Catalog service not found');
+      catalog = existing;
+    } else {
+      catalog = await this.getOrCreateCatalogService(dto);
+    }
     const [created] = await this.db.db
       .insert(garageServices)
       .values({
@@ -89,7 +111,8 @@ export class ServicesService {
     return created as GarageService;
   }
 
-  async updateService(garageId: string, serviceId: string, dto: UpdateGarageServiceDto): Promise<GarageService> {
+  async updateService(garageId: string, serviceId: string, dto: UpdateGarageServiceDto, actor?: ServiceActor): Promise<GarageService> {
+    await this.assertGarageOwner(garageId, actor);
     const [updated] = await this.db.db
       .update(garageServices)
       .set({
@@ -110,7 +133,8 @@ export class ServicesService {
     return updated as GarageService;
   }
 
-  async deleteService(garageId: string, serviceId: string): Promise<void> {
+  async deleteService(garageId: string, serviceId: string, actor?: ServiceActor): Promise<void> {
+    await this.assertGarageOwner(garageId, actor);
     await this.db.db
       .delete(garageServices)
       .where(and(eq(garageServices.garageId, garageId), eq(garageServices.serviceId, serviceId)));

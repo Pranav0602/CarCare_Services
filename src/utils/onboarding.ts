@@ -1,13 +1,12 @@
 /**
- * Onboarding routing — pure, testable logic shared by the root route,
+ * Onboarding + role routing — pure, testable logic shared by the root route,
  * OTP verification, and onboarding screens.
  *
  * Backward-compatible completeness rule (mirrors server `isOnboardingComplete`):
  * onboarding is complete when the customer has a non-empty display name.
- * Vehicle + saved-address setup is optional; it is surfaced as "missing" so we
- * can guide customers, but it does not block reaching home, nor does it force
- * already-complete existing customers back through onboarding.
  */
+
+import type { GarageSummary, UserRole } from '@/types';
 
 export type OnboardingStep = 'name' | 'vehicle' | 'address' | 'done';
 
@@ -21,9 +20,7 @@ export interface OnboardingStatus {
   hasName: boolean;
   hasVehicle: boolean;
   hasAddress: boolean;
-  /** First step that is still missing for required onboarding. */
   nextStep: OnboardingStep;
-  /** Optional steps the customer may still add. */
   missingOptional: OnboardingStep[];
 }
 
@@ -32,8 +29,6 @@ export function hasName(profile: OnboardingProfile | null | undefined): boolean 
 }
 
 export function isOnboardingComplete(profile: OnboardingProfile | null | undefined): boolean {
-  // Server-derived flag wins when present; fall back to the name rule for
-  // backward compatibility with older API responses / locally cached profiles.
   if (profile && typeof profile.onboardingComplete === 'boolean') return profile.onboardingComplete;
   return hasName(profile);
 }
@@ -56,38 +51,57 @@ export function evaluateOnboarding(input: {
 
 export type AppRoute =
   | '/(tabs)'
+  | '/(garage)'
+  | '/(admin)'
   | '/(auth)/sign-in'
+  | '/(auth)/change-password'
+  | '/garage/setup'
+  | '/garage/pending-approval'
   | '/onboarding/name'
   | '/onboarding/vehicle'
   | '/onboarding/address';
 
 export interface RouteInput {
-  /** Whether secure-store hydration has resolved. */
   hydrated: boolean;
   isAuthenticated: boolean;
-  /** Whether profile has been fetched from the server after auth. */
   profileLoaded: boolean;
   profile: OnboardingProfile | null | undefined;
-  /** Resume target for an incomplete onboarding wizard (e.g. last saved step). */
   resumeStep?: OnboardingStep;
+  /** Role-aware routing (defaults to CUSTOMER for backward compatibility). */
+  role?: UserRole | string | null;
+  mustChangePassword?: boolean;
+  accountStatus?: string | null;
+  garages?: GarageSummary[] | null;
 }
 
 /**
- * Decide the start route.
- * Returns `null` while the answer is not yet known (not hydrated, or
- * authenticated profile still loading) — callers must render a startup loading
- * state and route only once a non-null route is returned.
+ * Decide the start route. Returns `null` while unknown (not hydrated, or
+ * authenticated profile still loading).
  */
 export function resolvePostAuthRoute(input: RouteInput): AppRoute | null {
   if (!input.hydrated) return null;
   if (!input.isAuthenticated) return '/(auth)/sign-in';
   if (!input.profileLoaded) return null;
+  if (input.mustChangePassword) return '/(auth)/change-password';
+
+  const role = (input.role ?? 'CUSTOMER') as string;
+
+  if (role === 'ADMIN') return '/(admin)';
+
+  if (role === 'GARAGE_OWNER') {
+    const garages = input.garages ?? [];
+    if (!garages.length) return '/garage/setup';
+    const approved = garages.some((g) => g.verificationStatus === 'APPROVED' || g.isVerified === true);
+    if (!approved) return '/garage/pending-approval';
+    return '/(garage)';
+  }
+
+  // CUSTOMER (default, backward compatible)
   if (isOnboardingComplete(input.profile)) return '/(tabs)';
   const step = input.resumeStep ?? evaluateOnboarding({ profile: input.profile }).nextStep;
   return onboardingRouteForStep(step === 'done' ? 'name' : step);
 }
 
-/** Route within the onboarding wizard. */
 export function onboardingRouteForStep(step: OnboardingStep): AppRoute {
   switch (step) {
     case 'vehicle':

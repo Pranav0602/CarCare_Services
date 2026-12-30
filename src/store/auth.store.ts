@@ -1,8 +1,13 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
-import type { AuthTokens, CustomerProfile } from '@/types';
+import type { AuthTokens, CustomerProfile, GarageSummary } from '@/types';
 import { normalizePhone } from '@/utils/phone';
 import { isOnboardingComplete } from '@/utils/onboarding';
+import { queryClient } from '@/query-client';
+import { useCartStore } from './cart.store';
+import { useBookingStore } from './booking.store';
+import { useActiveVehicleStore } from './active-vehicle.store';
+import { useMapStore } from './map.store';
 
 const TOKENS_KEY = 'auth.tokens';
 const ONBOARDING_STEP_KEY = 'onboarding.step';
@@ -12,6 +17,7 @@ export interface AuthUser {
   role: string;
   fullName?: string;
   phone?: string;
+  email?: string | null;
 }
 
 export interface AuthState {
@@ -19,40 +25,38 @@ export interface AuthState {
   refreshToken: string | null;
   userId: string | null;
   user: AuthUser | null;
+  role: string | null;
+  accountStatus: string | null;
+  mustChangePassword: boolean;
+  garages: GarageSummary[];
   isAuthenticated: boolean;
-  /** True once secure-store hydration has completed (successfully or not). */
   hydrated: boolean;
-  /** Back-compat alias for in-flight state. */
   isLoading: boolean;
   error: string | null;
-
-  /** Customer profile loaded from the server. */
   profile: CustomerProfile | null;
   profileLoaded: boolean;
   profileLoading: boolean;
-  /** Server-derived onboarding completeness. */
   onboardingComplete: boolean;
 
   setTokens: (tokens: AuthTokens) => void;
   clearTokens: () => Promise<void>;
   hydrate: () => Promise<void>;
   requestOtp: (phone: string) => Promise<void>;
-  /** Verify OTP. Does NOT navigate; resolves with tokens. Routing is decided by the caller. */
-  verifyOtp: (phone: string, code: string) => Promise<AuthTokens>;
-  login: (phone: string, password?: string) => Promise<AuthTokens>;
+  verifyOtp: (phone: string, code: string, portal?: 'CUSTOMER' | 'GARAGE_OWNER') => Promise<AuthTokens>;
+  login: (identifier: string, password?: string) => Promise<AuthTokens>;
+  adminLogin: (identifier: string, password: string) => Promise<AuthTokens>;
+  setPassword: (password: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<AuthTokens>;
   logout: () => Promise<void>;
-  /** Fetch `/customers/me`; updates `profile`, `onboardingComplete`. */
   loadProfile: () => Promise<CustomerProfile | null>;
-  /** Patch profile (e.g. fullName) and refresh local state. */
   updateProfile: (data: { fullName?: string; email?: string; avatarUrl?: string }) => Promise<CustomerProfile>;
-  /** Persist onboarding progress for resume-on-relaunch. */
   setOnboardingStep: (step: string) => Promise<void>;
   getOnboardingStep: () => Promise<string | null>;
   clearOnboardingStep: () => Promise<void>;
 }
 
 function tokensToUser(tokens: AuthTokens): AuthUser {
-  return { id: tokens.userId, role: tokens.role, fullName: tokens.fullName, phone: tokens.phone };
+  return { id: tokens.userId, role: tokens.role, fullName: tokens.fullName, phone: tokens.phone, email: tokens.email };
 }
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
@@ -60,6 +64,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   refreshToken: null,
   userId: null,
   user: null,
+  role: null,
+  accountStatus: null,
+  mustChangePassword: false,
+  garages: [],
   isAuthenticated: false,
   hydrated: false,
   isLoading: false,
@@ -76,10 +84,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       refreshToken: tokens.refreshToken,
       userId: tokens.userId,
       user,
+      role: tokens.role,
+      accountStatus: tokens.accountStatus ?? 'ACTIVE',
+      mustChangePassword: Boolean(tokens.mustChangePassword),
+      garages: tokens.garages ?? [],
       isAuthenticated: true,
       error: null,
       isLoading: false,
-      // Seed from token payload, then loadProfile() refreshes from server.
       onboardingComplete: tokens.onboardingComplete ?? isOnboardingComplete({ fullName: tokens.fullName }),
     });
     void SecureStore.setItemAsync(TOKENS_KEY, JSON.stringify(tokens)).catch(() => undefined);
@@ -96,6 +107,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       refreshToken: null,
       userId: null,
       user: null,
+      role: null,
+      accountStatus: null,
+      mustChangePassword: false,
+      garages: [],
       isAuthenticated: false,
       isLoading: false,
       profile: null,
@@ -116,18 +131,18 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
           refreshToken: tokens.refreshToken,
           userId: tokens.userId,
           user: tokensToUser(tokens),
+          role: tokens.role,
+          accountStatus: tokens.accountStatus ?? 'ACTIVE',
+          mustChangePassword: Boolean(tokens.mustChangePassword),
+          garages: tokens.garages ?? [],
           isAuthenticated: true,
           onboardingComplete: tokens.onboardingComplete ?? isOnboardingComplete({ fullName: tokens.fullName }),
         });
-        // Best-effort: restore full profile + verify session is still valid
-        // BEFORE marking hydration complete (root routing waits on this).
         await get().loadProfile();
       }
     } catch {
-      // Corrupt storage → treat as unauthenticated.
       await get().clearTokens();
     } finally {
-      // Hydration has resolved either way; root routing may now proceed.
       set({ hydrated: true, isLoading: false });
     }
   },
@@ -137,48 +152,90 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     await authApi.requestOtp(normalizePhone(phone));
   },
 
-  verifyOtp: async (phone: string, code: string) => {
+  verifyOtp: async (phone: string, code: string, portal: 'CUSTOMER' | 'GARAGE_OWNER' = 'CUSTOMER') => {
     const { authApi } = await import('@/api/endpoints');
-    const tokens = await authApi.verifyOtp(normalizePhone(phone), code.trim());
+    const tokens =
+      portal === 'GARAGE_OWNER'
+        ? await authApi.garageRegisterOrLogin(normalizePhone(phone), code.trim())
+        : await authApi.verifyOtp(normalizePhone(phone), code.trim());
     get().setTokens(tokens);
-    // Load profile to determine onboarding completion before routing.
     await get().loadProfile();
     return tokens;
   },
 
-  login: async (phone: string, password?: string) => {
+  login: async (identifier: string, password?: string) => {
     const { authApi } = await import('@/api/endpoints');
-    const tokens = await authApi.login(normalizePhone(phone), password);
+    const normalizedIdentifier = identifier.includes('@') ? identifier.trim().toLowerCase() : normalizePhone(identifier);
+    const tokens = await authApi.login(normalizedIdentifier, password);
     get().setTokens(tokens);
     await get().loadProfile();
+    return tokens;
+  },
+
+  adminLogin: async (identifier: string, password: string) => {
+    const { authApi } = await import('@/api/endpoints');
+    const tokens = await authApi.adminLogin(identifier.trim(), password);
+    get().setTokens(tokens);
+    await get().loadProfile();
+    return tokens;
+  },
+
+  setPassword: async (password: string) => {
+    const { authApi } = await import('@/api/endpoints');
+    await authApi.setPassword(password);
+    set({ mustChangePassword: false });
+  },
+
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    const { authApi } = await import('@/api/endpoints');
+    const tokens = await authApi.changePassword(currentPassword, newPassword);
+    get().setTokens(tokens);
+    set({ mustChangePassword: false });
     return tokens;
   },
 
   loadProfile: async () => {
-    const { customersApi } = await import('@/api/endpoints');
     if (!get().accessToken) {
       set({ profileLoaded: true });
       return null;
     }
     set({ profileLoading: true });
     try {
-      const profile = await customersApi.me();
-      const onboardingComplete = profile.onboardingComplete ?? isOnboardingComplete(profile);
+      const { authApi, customersApi } = await import('@/api/endpoints');
+      const me = await authApi.me();
+      const role = me.role;
+      let profile: CustomerProfile | null = me.user as CustomerProfile;
+      // Customers also need addresses/full profile from /customers/me.
+      if (role === 'CUSTOMER') {
+        try {
+          profile = await customersApi.me();
+        } catch {
+          /* keep /auth/me profile */
+        }
+      }
+      if (!profile) throw new Error('Profile not found');
+      const onboardingComplete = profile.onboardingComplete ?? me.onboardingComplete ?? isOnboardingComplete(profile);
       set((s) => ({
         profile,
         profileLoaded: true,
         profileLoading: false,
         onboardingComplete,
-        user: s.user ? { ...s.user, fullName: profile.fullName, phone: profile.phone ?? s.user.phone } : s.user,
+        role,
+        accountStatus: me.accountStatus ?? s.accountStatus ?? 'ACTIVE',
+        mustChangePassword: Boolean(me.mustChangePassword),
+        garages: me.garages ?? s.garages ?? [],
+        user: s.user ? { ...s.user, role, fullName: profile?.fullName ?? s.user.fullName, phone: profile?.phone ?? s.user.phone, email: profile?.email ?? s.user.email } : s.user,
       }));
       return profile;
     } catch (err) {
-      // Expired/invalid session → apiFetch already attempted refresh; clear local state.
       if ((err as { statusCode?: number })?.statusCode === 401) {
         await get().clearTokens();
       }
-      // Don't hang routing; mark profile as loaded (best-effort) and let
-      // onboarding/auth guards react to current state.
+      if ((err as { statusCode?: number })?.statusCode === 403) {
+        const msg = (err as Error)?.message ?? '';
+        if (/SUSPENDED/i.test(msg)) set({ accountStatus: 'SUSPENDED' });
+        else if (/DEACTIVATED/i.test(msg)) set({ accountStatus: 'DEACTIVATED' });
+      }
       set({ profileLoading: false, profileLoaded: true });
       return null;
     }
@@ -219,6 +276,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
     await get().clearTokens();
     await get().clearOnboardingStep();
-    // Navigation handled by root guards reacting to isAuthenticated=false.
+    queryClient.clear();
+    useCartStore.getState().clear();
+    useBookingStore.getState().reset();
+    useActiveVehicleStore.getState().setActiveVehicleId(null);
+    useMapStore.setState({ latitude: null, longitude: null, category: undefined, minRating: null, availableOnly: true, showUnverified: false, radiusMeters: 5000 });
   },
 }));

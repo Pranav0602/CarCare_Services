@@ -1,10 +1,16 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { DatabaseService } from '../infra/database/database.service';
 import { ServiceStatusGateway } from '../infra/sockets/service-status.gateway';
-import { Quote, quotes } from '../infra/database/schema';
-import { ServiceRequestsService } from '../service-requests/service-requests.service';
+import { PushNotificationService } from '../infra/queues/push-notification.service';
+import { Quote, quotes, garages as garagesTable, serviceRequests } from '../infra/database/schema';
+import { ServiceRequestsService, computeQuoteTotal } from '../service-requests/service-requests.service';
 import type { QuoteItemDto } from '../service-requests/service-requests.service';
+
+export interface QuoteActor {
+  userId: string;
+  role?: string;
+}
 
 @Injectable()
 export class QuotesService {
@@ -12,6 +18,7 @@ export class QuotesService {
     private readonly db: DatabaseService,
     private readonly svc: ServiceRequestsService,
     private readonly gateway: ServiceStatusGateway,
+    private readonly push: PushNotificationService,
   ) {}
 
   async getQuoteByRequest(requestId: string): Promise<Quote | null> {
@@ -24,38 +31,63 @@ export class QuotesService {
   }
 
   async getQuotesForViewer(requestId: string, userId: string, role: 'CUSTOMER' | 'GARAGE_OWNER' | 'ADMIN') {
-    const request = await this.svc.assertParticipant(requestId, role === 'CUSTOMER' ? userId : undefined);
-    const quotesForRequest = await this.listQuotes(requestId);
-    if (role === 'ADMIN') return quotesForRequest;
-    // CUSTOMER can see their quotes; GARAGE_OWNER sees quotes for their garage
-    return quotesForRequest.filter((q) => (role === 'CUSTOMER' ? true : q.garageId === request.garageId));
+    if (role === 'ADMIN') {
+      await this.svc.getRequestById(requestId);
+      return this.listQuotes(requestId);
+    }
+    if (role === 'CUSTOMER') {
+      await this.svc.assertParticipant(requestId, userId);
+      return this.listQuotes(requestId);
+    }
+    // GARAGE_OWNER: must own the request's garage.
+    const request = await this.svc.getRequestById(requestId);
+    const [garage] = await this.db.db.select({ ownerId: garagesTable.ownerId }).from(garagesTable).where(eq(garagesTable.id, request.garageId)).limit(1);
+    if (!garage || garage.ownerId !== userId) throw new ForbiddenException('Not the garage owner of this service request');
+    return this.listQuotes(requestId);
   }
 
-  async updateQuote(garageId: string, quoteId: string, dto: { items?: QuoteItemDto[]; tax?: number; total?: number }): Promise<Quote> {
+  async updateQuote(quoteId: string, dto: { items?: QuoteItemDto[]; tax?: number; total?: number; notes?: string; validUntil?: string }, actor?: QuoteActor | string): Promise<Quote> {
+    // Backward-compatible overload: actor may be a garageId string (legacy) or {userId, role}.
+    const actorObj: QuoteActor | undefined = typeof actor === 'string' ? { userId: '', role: 'GARAGE_OWNER' } : actor;
+    const legacyGarageId = typeof actor === 'string' ? actor : undefined;
     const [quote] = await this.db.db.select().from(quotes).where(eq(quotes.id, quoteId)).limit(1);
     if (!quote) throw new NotFoundException('Quote not found');
-    if (quote.garageId !== garageId) throw new BadRequestException('Quote does not belong to this garage');
+    if (legacyGarageId && quote.garageId !== legacyGarageId) throw new BadRequestException('Quote does not belong to this garage');
+    if (actorObj && actorObj.role !== 'ADMIN' && actorObj.userId) {
+      const [garage] = await this.db.db.select({ ownerId: garagesTable.ownerId }).from(garagesTable).where(eq(garagesTable.id, quote.garageId)).limit(1);
+      if (!garage || garage.ownerId !== actorObj.userId) throw new ForbiddenException('Not the garage owner of this quote');
+    }
     if (quote.status !== 'PENDING') throw new BadRequestException('Quote is not in PENDING state');
 
-    const data: Partial<Quote> = { updatedAt: new Date() as any };
-    if (dto.items) {
-      data.items = dto.items.map((item) => ({
-        description: item.description,
-        qty: Math.max(1, Math.round(item.qty ?? 1)),
-        unit_price: Number(item.unitPrice ?? 0),
-      }));
-    }
-    if (dto.tax !== undefined) data.tax = String(dto.tax);
-    if (dto.total !== undefined) data.total = String(dto.total);
+    const items = dto.items
+      ? dto.items.map((item) => ({ description: item.description, qty: Math.max(1, Math.round(item.qty ?? 1)), unit_price: Number(item.unitPrice ?? 0) }))
+      : (quote.items as Array<{ description: string; qty: number; unit_price: number }>);
+    const tax = dto.tax !== undefined ? dto.tax : Number(quote.tax ?? 0);
+    const total = dto.total !== undefined && !dto.items && dto.tax === undefined ? dto.total : computeQuoteTotal(items, tax);
+    const validUntil = dto.validUntil ? new Date(dto.validUntil) : quote.validUntil ?? undefined;
+    if (validUntil && Number.isNaN(new Date(validUntil).getTime())) throw new BadRequestException('validUntil must be a valid timestamp');
 
-    const [updated] = await this.db.db.update(quotes).set(data).where(eq(quotes.id, quoteId)).returning();
-    const total = updated?.total ?? null;
-    this.gateway.emitQuoteUpdated(quote.serviceRequestId, {
-      requestId: quote.serviceRequestId,
-      quoteId: quote.id,
-      status: 'PENDING',
-      total,
-    });
+    const [updated] = await this.db.db
+      .update(quotes)
+      .set({
+        items,
+        tax: String(tax),
+        total: String(total),
+        notes: dto.notes ?? quote.notes ?? undefined,
+        validUntil,
+        revisionCount: (quote.revisionCount ?? 0) + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(quotes.id, quoteId))
+      .returning();
+
+    const [request] = await this.db.db.select().from(serviceRequests).where(eq(serviceRequests.id, quote.serviceRequestId)).limit(1);
+    const payload = { requestId: quote.serviceRequestId, quoteId: quote.id, status: 'PENDING' as const, total: updated?.total ?? total };
+    if (request?.customerId) {
+      this.gateway.emitQuoteUpdated(request.customerId, payload);
+      await this.push.sendToUser(request.customerId, 'Quote updated', 'The garage revised your quote.').catch(() => undefined);
+    }
+    this.gateway.emitQuoteUpdatedToGarage(quote.garageId, payload);
     return updated as Quote;
   }
 }
