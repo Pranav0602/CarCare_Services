@@ -8,16 +8,21 @@
 
 ## Setup
 1. Create the database if missing: `createdb car_care`
-2. Run the migration:
+2. Run **all** migrations in order (001 → 002 → 003). Applying only 001 leaves the
+   `users` table without the 003 columns (`account_status`, `must_change_password`, …)
+   that the server selects on every OTP/login lookup, so auth fails at runtime.
+   The server also fails fast at startup if required columns are missing.
    ```sh
    psql -U <user> -d car_care -f db/migrations/001_init.sql
+   psql -U <user> -d car_care -f db/migrations/002_add_customer_addresses.sql
+   psql -U <user> -d car_care -f db/migrations/003_multi_user_roles.sql
    ```
-   (or via drizzle-kit: `drizzle-kit push --dialect postgresql --url "$DATABASE_URL"` — the SQL file is canonical)
+   (or, from `server/`, the helper that applies one file: `node scripts/apply-migration.cjs ../db/migrations/003_multi_user_roles.sql` — repeat per file; 002/003 are idempotent)
 3. Verify the state:
    ```sh
    # via the backend's helper scripts (run from server/):
-   node scripts/apply-migration.cjs   # re-run migration (idempotent)
-   node scripts/db-schema.cjs        # tables, enums, indexes, location column
+   node scripts/apply-migration.cjs ../db/migrations/003_multi_user_roles.sql   # apply one migration (idempotent)
+   node scripts/db-schema.cjs        # tables, enums, indexes, location column, required users columns (exits non-zero if columns are missing)
    ```
 
 ## PostGIS status (verified)

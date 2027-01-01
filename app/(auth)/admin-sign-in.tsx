@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/Button';
 import { ErrorText } from '@/components/ErrorText';
+import { PasswordField } from '@/components/PasswordField';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, radius } from '@/theme';
 
@@ -39,9 +40,26 @@ export default function AdminSignIn() {
           <Text style={styles.subtitle}>Restricted access for CarCare operators. Admin accounts are provisioned by an existing administrator — there is no public signup.</Text>
         </View>
         <Text style={styles.label}>Email or phone</Text>
-        <TextInput style={styles.input} placeholder="admin@carcare.in" placeholderTextColor={colors.textMuted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" value={identifier} onChangeText={setIdentifier} accessibilityLabel="Admin identifier" />
-        <Text style={styles.label}>Password</Text>
-        <TextInput style={styles.input} placeholder="Password" placeholderTextColor={colors.textMuted} secureTextEntry autoCapitalize="none" value={password} onChangeText={setPassword} onSubmitEditing={submit} accessibilityLabel="Admin password" />
+        <TextInput
+          style={styles.input}
+          placeholder="admin@carcare.in"
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType={identifier.includes('@') ? 'email-address' : 'phone-pad'}
+          value={identifier}
+          onChangeText={setIdentifier}
+          accessibilityLabel="Admin identifier"
+        />
+        <PasswordField
+          label="Password"
+          placeholder="Password"
+          value={password}
+          onChangeText={setPassword}
+          onSubmitEditing={submit}
+          returnKeyType="go"
+          accessibilityLabel="Admin password"
+        />
         {error ? <ErrorText text={error} /> : null}
         <Button title={loading ? 'Signing in…' : 'Sign In as Admin'} loading={loading} disabled={!identifier.trim() || !password} onPress={submit} variant="dark" style={styles.submit} />
       </ScrollView>

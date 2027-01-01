@@ -28,15 +28,36 @@ export default function AdminSettings() {
   }, [data]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  const parseNumber = (raw: string): number | undefined => {
+    const t = raw.trim();
+    if (t === '') return undefined;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
   const save = async () => {
+    const commissionValue = parseNumber(commission);
+    const expiryValue = parseNumber(expiry);
+    if (commissionValue !== undefined && (commissionValue < 0 || commissionValue > 100)) {
+      Alert.alert('Invalid commission', 'Commission rate must be between 0 and 100 (%).');
+      return;
+    }
+    if (expiryValue !== undefined && (!Number.isInteger(expiryValue) || expiryValue < 1 || expiryValue > 10080)) {
+      Alert.alert('Invalid expiry window', 'Enter whole minutes between 1 and 10080 (7 days).');
+      return;
+    }
+    if (supportEmail.trim() && !/^\S+@\S+\.\S+$/.test(supportEmail.trim())) {
+      Alert.alert('Invalid support email', 'Enter a valid email address or leave it blank.');
+      return;
+    }
     setBusy(true);
     try {
       await mutations.updateSettings.mutateAsync({
-        defaultCommissionRate: Number(commission) || undefined,
-        requestExpiryMinutes: Number(expiry) || undefined,
+        defaultCommissionRate: commissionValue,
+        requestExpiryMinutes: expiryValue,
         maintenanceBanner: banner,
-        supportPhone,
-        supportEmail,
+        supportPhone: supportPhone.trim(),
+        supportEmail: supportEmail.trim(),
       });
       Alert.alert('Settings saved', 'Platform settings updated.');
       void refetch();

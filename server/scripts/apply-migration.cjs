@@ -1,5 +1,7 @@
 /* eslint-disable no-console */
-// Applies db/migrations/001_init.sql to the configured database.
+// Applies one db/migrations/*.sql file to the configured database.
+// Usage (from server/): node scripts/apply-migration.cjs ../db/migrations/003_multi_user_roles.sql
+// With no argument it defaults to 001_init.sql — pass each pending migration explicitly, in order (001, 002, 003).
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');

@@ -25,6 +25,7 @@ export default function AdminRequestDetail() {
   const [overrideVisible, setOverrideVisible] = useState(false);
   const [reassignVisible, setReassignVisible] = useState(false);
   const [pickedGarage, setPickedGarage] = useState<string | undefined>(undefined);
+  const [pendingPayout, setPendingPayout] = useState<string | null>(null);
   const [pickedStatus, setPickedStatus] = useState<string>('IN_PROGRESS');
   const [picker, setPicker] = useState<null | 'override' | 'reassign'>(null);
 
@@ -85,17 +86,29 @@ export default function AdminRequestDetail() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Intervene</Text>
-          <Button title="Force cancel booking" variant="danger" onPress={() => setCancelVisible(true)} />
-          <Button title="Reassign garage" variant="outline" onPress={() => setPicker('reassign')} />
-          <Button title="Override status" variant="outline" onPress={() => setPicker('override')} />
+          {req.status === 'COMPLETED' || req.status === 'CANCELLED' ? (
+            <Text style={styles.muted}>This booking is {req.status.toLowerCase()} — cancel / reassign / override are disabled{req.status === 'COMPLETED' ? ' (payout can still be updated below)' : ''}.</Text>
+          ) : (
+            <>
+              <Button title="Force cancel booking" variant="danger" onPress={() => setCancelVisible(true)} />
+              <Button title="Reassign garage" variant="outline" onPress={() => setPicker('reassign')} />
+              <Button title="Override status" variant="outline" onPress={() => setPicker('override')} />
+            </>
+          )}
           <Text style={styles.label}>Payout status</Text>
           <View style={styles.chipRow}>
             {PAYOUTS.map((p) => (
-              <Pressable key={p} onPress={() => { void run(() => mutations.updatePayout.mutateAsync({ id, payoutStatus: p }), `Payout marked ${p}.`); }} style={[styles.chip, req.payoutStatus === p && styles.chipActive]}>
+              <Pressable
+                key={p}
+                disabled={req.status !== 'COMPLETED'}
+                onPress={() => setPendingPayout(p)}
+                style={[styles.chip, req.payoutStatus === p && styles.chipActive, req.status !== 'COMPLETED' && styles.chipDisabled]}
+              >
                 <Text style={[styles.chipText, req.payoutStatus === p && styles.chipTextActive]}>{p}</Text>
               </Pressable>
             ))}
           </View>
+          {req.status !== 'COMPLETED' ? <Text style={styles.hint}>Payout can only be set once the booking completes.</Text> : null}
           <Text style={styles.hint}>All interventions notify both parties and are written to the audit log.</Text>
         </View>
 
@@ -125,6 +138,7 @@ export default function AdminRequestDetail() {
       <ConfirmReasonModal visible={cancelVisible} title="Force cancel this booking?" message="Both customer and garage will be notified. This cannot be undone." confirmLabel="Force cancel" danger loading={mutations.cancelRequest.isPending} onCancel={() => setCancelVisible(false)} onConfirm={(reason) => { setCancelVisible(false); void run(() => mutations.cancelRequest.mutateAsync({ id, reason }), 'Booking cancelled.'); }} />
       <ConfirmReasonModal visible={overrideVisible} title={`Override status to ${pickedStatus}?`} message="Pick a status below in the list, then confirm with a reason. Tapping a status chip selects it." confirmLabel="Override status" loading={mutations.overrideStatus.isPending} onCancel={() => setOverrideVisible(false)} onConfirm={(reason) => { setOverrideVisible(false); void run(() => mutations.overrideStatus.mutateAsync({ id, status: pickedStatus, reason }), 'Status overridden.'); }} />
       <ConfirmReasonModal visible={reassignVisible} title="Reassign to another garage?" message={pickedGarage ? 'The customer and both garages will be notified. The old quote is voided.' : 'Select an approved garage first (tap a garage in the list below the modal flow).'} confirmLabel="Reassign booking" requireReason={false} loading={mutations.reassign.isPending} onCancel={() => setReassignVisible(false)} onConfirm={() => { if (!pickedGarage) { Alert.alert('Select a garage', 'Tap an approved garage chip first.'); return; } setReassignVisible(false); void run(() => mutations.reassign.mutateAsync({ id, garageId: pickedGarage }), 'Booking reassigned.'); }} />
+      <ConfirmReasonModal visible={!!pendingPayout} title={`Mark payout ${pendingPayout}?`} message="This updates the garage payout status and is written to the audit log." confirmLabel="Confirm payout" requireReason={false} loading={mutations.updatePayout.isPending} onCancel={() => setPendingPayout(null)} onConfirm={() => { const p = pendingPayout; setPendingPayout(null); if (p) void run(() => mutations.updatePayout.mutateAsync({ id, payoutStatus: p }), `Payout marked ${p}.`); }} />
 
     </SafeAreaView>
   );
@@ -156,6 +170,7 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 },
   chipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  chipDisabled: { opacity: 0.4 },
   chipText: { fontSize: 12, fontWeight: '800', color: colors.textSecondary },
   chipTextActive: { color: '#FFFFFF' },
   pickerCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight, borderRadius: radius.lg, padding: 14, gap: 10, ...cardShadow },

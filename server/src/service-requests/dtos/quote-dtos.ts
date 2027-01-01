@@ -1,4 +1,4 @@
-import { IsArray, IsIn, IsNumber, IsOptional, IsString, MaxLength, MinLength, ValidateNested, ArrayMinSize } from 'class-validator';
+import { IsArray, IsIn, IsISO8601, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested, ArrayMinSize } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class QuoteItemDto {
@@ -9,10 +9,12 @@ export class QuoteItemDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(1, { message: 'qty must be at least 1' })
   qty?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0, { message: 'unitPrice cannot be negative' })
   unitPrice?: number;
 }
 
@@ -25,10 +27,12 @@ export class SendQuoteDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   tax?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   total?: number;
 
   @IsOptional()
@@ -37,7 +41,7 @@ export class SendQuoteDto {
   notes?: string;
 
   @IsOptional()
-  @IsString()
+  @IsISO8601()
   validUntil?: string;
 }
 
@@ -50,6 +54,7 @@ export class NegotiateQuoteDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   tax?: number;
 
   @IsOptional()
@@ -58,7 +63,7 @@ export class NegotiateQuoteDto {
   notes?: string;
 
   @IsOptional()
-  @IsString()
+  @IsISO8601()
   validUntil?: string;
 }
 
@@ -71,10 +76,12 @@ export class UpdateQuoteDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   tax?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   total?: number;
 
   @IsOptional()
@@ -83,8 +90,31 @@ export class UpdateQuoteDto {
   notes?: string;
 
   @IsOptional()
-  @IsString()
+  @IsISO8601()
   validUntil?: string;
+}
+
+/** Customer counter-proposal while a quote is still PENDING. */
+export class ProposeQuoteDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => QuoteItemDto)
+  items?: QuoteItemDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+/** Optional reason captured when a customer rejects a quote. */
+export class RejectQuoteDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
 }
 
 const STAGES = ['REQUESTED', 'QUOTED', 'CHECKED_IN', 'IN_PROGRESS', 'READY', 'COMPLETED', 'CANCELLED'] as const;

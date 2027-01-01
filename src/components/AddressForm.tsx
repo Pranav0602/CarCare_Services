@@ -4,8 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 
 import { Button } from './Button';
-import { addressesApi } from '@/api/endpoints';
+import { LocationPicker } from './LocationPicker';
+import { addressesApi, geoApi } from '@/api/endpoints';
 import { validateAddressInput, type AddressFieldErrors } from '@/utils/address';
+import { geoResultAddressLine, isValidCoordinatePair, type LatLng } from '@/utils/geo';
 import type { CreateAddressInput } from '@/types';
 import { colors, radius } from '@/theme';
 
@@ -55,6 +57,12 @@ export function AddressForm({ defaults, submitLabel, isPending, addressId, onSub
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationHint, setLocationHint] = useState<string | null>(null);
+  const [coords, setCoords] = useState<LatLng | null>(
+    defaults?.latitude != null && defaults?.longitude != null && isValidCoordinatePair(defaults.latitude, defaults.longitude)
+      ? { latitude: Number(defaults.latitude), longitude: Number(defaults.longitude) }
+      : null,
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const pending = isPending || saving;
 
@@ -64,29 +72,59 @@ export function AddressForm({ defaults, submitLabel, isPending, addressId, onSub
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') {
-        setLocationHint('Location permission denied. Enter your address manually below.');
+        setLocationHint('Location permission denied. Pick a place on the map or enter your address manually below.');
         return;
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const places = await Location.reverseGeocodeAsync({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      });
-      const place = places?.[0];
-      if (!place) {
-        setLocationHint('Could not read this location. Enter your address manually below.');
+      const fix = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+      if (!isValidCoordinatePair(fix.latitude, fix.longitude)) {
+        setLocationHint('Could not read this location. Pick a place on the map instead.');
         return;
       }
-      const line = [place.name, place.street].filter(Boolean).join(', ');
-      if (line && !addressLine1) setAddressLine1(line);
-      if (place.city && !city) setCity(place.city);
-      if (place.region && !region) setRegion(place.region);
-      if (place.postalCode && !postalCode) setPostalCode(place.postalCode);
+      // Persist the fix — saved addresses need coordinates for mobile-service
+      // radius checks and job navigation.
+      setCoords(fix);
+
+      // Reverse-geocode: server proxy first, on-device (native) fallback.
+      let line = '';
+      let cityName = '';
+      let regionName = '';
+      let postal = '';
+      try {
+        const results = await geoApi.reverse(fix.latitude, fix.longitude);
+        const first = results?.[0];
+        if (first) {
+          line = geoResultAddressLine(first);
+          cityName = first.city ?? '';
+          regionName = first.region ?? '';
+          postal = first.postalCode ?? '';
+        }
+      } catch {
+        /* fall through to on-device */
+      }
+      if (!line) {
+        try {
+          const places = await Location.reverseGeocodeAsync(fix);
+          const place = places?.[0];
+          if (place) {
+            line = [place.name, place.street].filter(Boolean).join(', ');
+            cityName = place.city ?? '';
+            regionName = place.region ?? '';
+            postal = place.postalCode ?? '';
+          }
+        } catch {
+          /* coordinates are saved even without a readable address */
+        }
+      }
+      if (line) setAddressLine1(line);
+      if (cityName) setCity(cityName);
+      if (regionName) setRegion(regionName);
+      if (postal) setPostalCode(postal);
       setLocationHint(
-        place.city ? `Location filled: ${[place.city, place.postalCode].filter(Boolean).join(' ')}` : 'Location filled below.',
+        cityName ? `Location saved: ${[cityName, postal].filter(Boolean).join(' ')}` : 'Location saved below.',
       );
     } catch {
-      setLocationHint('Location unavailable. Enter your address manually below.');
+      setLocationHint('Location unavailable. Pick a place on the map or enter your address manually.');
     } finally {
       setLocating(false);
     }
@@ -106,6 +144,7 @@ export function AddressForm({ defaults, submitLabel, isPending, addressId, onSub
       country: country.trim() || 'IN',
       deliveryInstructions: deliveryInstructions.trim() || undefined,
       isDefault,
+      ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
     };
     const v = validateAddressInput(input);
     setErrors(v.errors);
@@ -137,6 +176,10 @@ export function AddressForm({ defaults, submitLabel, isPending, addressId, onSub
         <Ionicons name="chevron-forward" size={16} color={colors.brandBlue} />
       </TouchableOpacity>
       {locationHint ? <Text style={styles.locationHint}>{locationHint}</Text> : null}
+      <TouchableOpacity onPress={() => setPickerOpen(true)} activeOpacity={0.9} accessibilityRole="button" style={styles.pickOnMapBtn}>
+        <Ionicons name="map-outline" size={15} color={colors.brandOrange} />
+        <Text style={styles.pickOnMapText}>{coords ? 'Change pin on map' : 'Pick address on map instead'}</Text>
+      </TouchableOpacity>
 
       <View>
         <FieldLabel>Save Address As</FieldLabel>
@@ -220,6 +263,20 @@ export function AddressForm({ defaults, submitLabel, isPending, addressId, onSub
       {serverError ? <Text style={styles.serverError}>{serverError}</Text> : null}
       <Button title={submitLabel ?? 'Save address'} loading={pending} disabled={pending} onPress={submit} style={styles.button} />
       {onCancel ? <Button title="Cancel" variant="outline" disabled={pending} onPress={onCancel} style={styles.button} /> : null}
+      <LocationPicker
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        initial={coords}
+        title="Service address location"
+        confirmLabel="Confirm Address Location"
+        onConfirm={(picked) => {
+          setCoords({ latitude: picked.latitude, longitude: picked.longitude });
+          if (picked.address) setAddressLine1(picked.address);
+          if (picked.city) setCity(picked.city);
+          setLocationHint('Pin saved. You can still edit the text fields above.');
+          setPickerOpen(false);
+        }}
+      />
     </ScrollView>
   );
 }
@@ -259,6 +316,8 @@ const styles = StyleSheet.create({
   locationTitle: { fontSize: 12, fontWeight: '800', color: '#1E3A8A' },
   locationSub: { fontSize: 11, color: colors.brandBlue },
   locationHint: { fontSize: 11, color: colors.textSecondary },
+  pickOnMapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  pickOnMapText: { fontSize: 12, fontWeight: '700', color: colors.brandOrange },
   labelPills: { flexDirection: 'row', gap: 8 },
   labelPill: {
     flex: 1,

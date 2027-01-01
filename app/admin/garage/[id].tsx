@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { colors, radius, cardShadow } from '@/theme';
 import { Button } from '@/components/Button';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmReasonModal } from '@/components/ConfirmReasonModal';
+import { BookingTrackingMap } from '@/components/BookingTrackingMap';
 import { formatDateTime } from '@/utils/formatters';
 
 type Action = 'APPROVE' | 'REJECT' | 'SUSPEND';
@@ -39,12 +40,21 @@ export default function AdminGarageDetail() {
 
   const saveCommission = async () => {
     const value = Number(commission);
-    if (!commission || Number.isNaN(value)) { Alert.alert('Invalid rate', 'Enter a commission rate like 12.5'); return; }
+    if (!commission || Number.isNaN(value) || value < 0 || value > 100) { Alert.alert('Invalid rate', 'Enter a commission rate between 0 and 100 (e.g. 12.5).'); return; }
     try {
       await mutations.patchGarage.mutateAsync({ id, dto: { commissionRate: value } });
+      Alert.alert('Saved', `Commission rate set to ${value}%.`);
       void refetch();
     } catch (err) {
       Alert.alert('Could not save', (err as Error)?.message ?? 'Please try again.');
+    }
+  };
+
+  const openDocument = (uri: string, label: string) => {
+    if (/^https?:\/\//i.test(uri)) {
+      void Linking.openURL(uri).catch(() => Alert.alert('Could not open', `Could not open ${label}.`));
+    } else {
+      Alert.alert(label, uri);
     }
   };
 
@@ -68,6 +78,22 @@ export default function AdminGarageDetail() {
           {garage.verifiedAt ? <Text style={styles.muted}>Verified {formatDateTime(garage.verifiedAt)}</Text> : null}
         </View>
 
+        {garage.latitude != null && garage.longitude != null ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Location</Text>
+            <BookingTrackingMap
+              garageLocation={{ latitude: garage.latitude, longitude: garage.longitude }}
+              garageLabel={garage.name}
+              statusLabel={garage.verificationStatus ?? 'PENDING'}
+            />
+          </View>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Location</Text>
+            <Text style={styles.muted}>No pinned coordinates — this garage won&apos;t appear in nearby discovery until the owner pins a location.</Text>
+          </View>
+        )}
+
         {data?.owner ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Owner</Text>
@@ -78,15 +104,27 @@ export default function AdminGarageDetail() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Verification documents</Text>
-          {garage.verificationDocs?.length ? garage.verificationDocs.map((uri: string, i: number) => <Text key={i} style={styles.doc} numberOfLines={1}>{uri}</Text>) : <Text style={styles.muted}>No documents uploaded.</Text>}
-          {garage.businessLicenseUrl ? <Text style={styles.doc}>License: {garage.businessLicenseUrl}</Text> : null}
-          {garage.coverImageUrl ? <Text style={styles.doc}>Cover: {garage.coverImageUrl}</Text> : null}
+          {garage.verificationDocs?.length ? garage.verificationDocs.map((uri: string, i: number) => (
+            <Pressable key={i} onPress={() => openDocument(uri, `Document ${i + 1}`)} accessibilityRole="button">
+              <Text style={styles.doc} numberOfLines={1}>Document {i + 1}: {uri} ›</Text>
+            </Pressable>
+          )) : <Text style={styles.muted}>No documents uploaded.</Text>}
+          {garage.businessLicenseUrl ? (
+            <Pressable onPress={() => openDocument(garage.businessLicenseUrl as string, 'Business license')} accessibilityRole="button">
+              <Text style={styles.doc} numberOfLines={1}>License: {garage.businessLicenseUrl} ›</Text>
+            </Pressable>
+          ) : null}
+          {garage.coverImageUrl ? (
+            <Pressable onPress={() => openDocument(garage.coverImageUrl as string, 'Cover image')} accessibilityRole="button">
+              <Text style={styles.doc} numberOfLines={1}>Cover: {garage.coverImageUrl} ›</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Services offered</Text>
           {(data?.services ?? []).length ? (data.services ?? []).map((s: any) => (
-            <View key={s.id} style={styles.rowBetween}><Text style={styles.body}>{s.serviceId?.slice(0, 8) ?? 'Service'}</Text><Text style={styles.muted}>₹{s.basePrice ?? '—'} • {s.isAvailable ? 'Available' : 'Off'}</Text></View>
+            <View key={s.id} style={styles.rowBetween}><Text style={styles.body}>{s.serviceName ?? s.name ?? s.serviceId?.slice(0, 8) ?? 'Service'}</Text><Text style={styles.muted}>₹{s.basePrice ?? '—'} • {s.isAvailable ? 'Available' : 'Off'}</Text></View>
           )) : <Text style={styles.muted}>No services configured.</Text>}
         </View>
 
@@ -109,8 +147,8 @@ export default function AdminGarageDetail() {
         </View>
 
         <View style={styles.actions}>
-          <Button title="Approve garage" onPress={() => setPendingAction('APPROVE')} />
-          <Button title="Reject with reason" variant="outline" onPress={() => setPendingAction('REJECT')} />
+          {garage.verificationStatus !== 'APPROVED' ? <Button title="Approve garage" onPress={() => setPendingAction('APPROVE')} /> : null}
+          {garage.verificationStatus !== 'REJECTED' ? <Button title="Reject with reason" variant="outline" onPress={() => setPendingAction('REJECT')} /> : null}
           <Button title={garage.verificationStatus === 'SUSPENDED' ? 'Reactivate (approve)' : 'Suspend garage'} variant="danger" onPress={() => setPendingAction(garage.verificationStatus === 'SUSPENDED' ? 'APPROVE' : 'SUSPEND')} />
         </View>
       </ScrollView>

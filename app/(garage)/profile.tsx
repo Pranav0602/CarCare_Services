@@ -10,6 +10,8 @@ import { colors, radius, cardShadow } from '@/theme';
 import { Button } from '@/components/Button';
 import { StatusBadge } from '@/components/StatusBadge';
 import { PhotoPicker, type PickableAsset } from '@/components/PhotoPicker';
+import { LocationPreviewCard } from '@/components/LocationPreviewCard';
+import type { PickedLocation } from '@/hooks/useLocationPicker';
 import { uploadPendingPhotos } from '@/utils/upload';
 
 export default function GarageProfile() {
@@ -23,8 +25,7 @@ export default function GarageProfile() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
   const [fulfillment, setFulfillment] = useState<'GARAGE_DROPOFF' | 'MOBILE_SERVICE'>('GARAGE_DROPOFF');
   const [accepting, setAccepting] = useState(true);
   const [hoursText, setHoursText] = useState('Mon-Sat 9:00-19:00');
@@ -42,8 +43,11 @@ export default function GarageProfile() {
     setPhone(garage.phone ?? '');
     setAddress(garage.address ?? '');
     setCity(garage.city ?? '');
-    setLat(garage.latitude != null ? String(garage.latitude) : '');
-    setLng(garage.longitude != null ? String(garage.longitude) : '');
+    setPicked(
+      garage.latitude != null && garage.longitude != null
+        ? { latitude: garage.latitude, longitude: garage.longitude, address: garage.address ?? '', city: garage.city ?? '', source: 'manual' }
+        : null,
+    );
     setFulfillment(garage.fulfillmentType === 'MOBILE_SERVICE' ? 'MOBILE_SERVICE' : 'GARAGE_DROPOFF');
     setAccepting(garage.isAcceptingOrders !== false);
   }, [garage?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -65,7 +69,7 @@ export default function GarageProfile() {
       }
       await garagesApi.update(garage.id, {
         name: name.trim(), phone: phone.trim() || undefined, address: address.trim() || undefined, city: city.trim() || undefined,
-        latitude: lat ? Number(lat) : undefined, longitude: lng ? Number(lng) : undefined,
+        latitude: picked?.latitude, longitude: picked?.longitude,
         fulfillmentType: fulfillment, isAcceptingOrders: accepting,
         operatingHours: { note: hoursText },
         ...(coverUrl ? { coverImageUrl: coverUrl } : {}),
@@ -120,10 +124,14 @@ export default function GarageProfile() {
           <Field label="Phone" value={phone} onChange={setPhone} keyboardType="phone-pad" />
           <Field label="Address" value={address} onChange={setAddress} />
           <Field label="City" value={city} onChange={setCity} />
-          <View style={styles.row}>
-            <View style={styles.flex}><Field label="Latitude" value={lat} onChange={setLat} keyboardType="decimal-pad" /></View>
-            <View style={styles.flex}><Field label="Longitude" value={lng} onChange={setLng} keyboardType="decimal-pad" /></View>
-          </View>
+          <LocationPreviewCard
+            value={picked}
+            onChange={(loc) => {
+              setPicked(loc);
+              if (loc?.address) setAddress(loc.address);
+              if (loc?.city) setCity(loc.city);
+            }}
+          />
           <Text style={styles.label}>Fulfillment model</Text>
           <View style={styles.segRow}>
             {(['GARAGE_DROPOFF', 'MOBILE_SERVICE'] as const).map((f) => (

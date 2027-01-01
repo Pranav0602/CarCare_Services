@@ -179,7 +179,7 @@ export class AuthService {
       if (desiredRole === 'CUSTOMER' && existing.role === 'GARAGE_OWNER') {
         throw new ForbiddenException('This phone is registered as a garage partner account. Use partner sign-in.');
       }
-      if (existing.role === 'ADMIN' && desiredRole !== 'CUSTOMER') {
+      if (existing.role === 'ADMIN') {
         throw new ForbiddenException('Admin accounts must sign in with password');
       }
       assertAccountActive(existing);
@@ -205,6 +205,8 @@ export class AuthService {
     assertAccountActive(user);
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) throw new UnauthorizedException('Invalid credentials');
+    // Admins must use the dedicated admin login (audit-logged, stricter rate limit).
+    if (user.role === 'ADMIN') throw new ForbiddenException('Use the admin sign-in');
     return this.issueTokens(user);
   }
 
@@ -221,6 +223,14 @@ export class AuthService {
   }
 
   async setPassword(userId: string, password: string): Promise<void> {
+    // Only the forced-change flow (provisioned/seeded accounts) may set a
+    // password without proving the current one. Everyone else must use
+    // changePassword, which verifies the current password.
+    const user = await this.findUserById(userId);
+    if (!user) throw new UnauthorizedException('Account not found');
+    if (!user.mustChangePassword) {
+      throw new BadRequestException('Use change password with your current password');
+    }
     const hash = await bcrypt.hash(password, 10);
     await this.db.db.update(usersTable).set({ passwordHash: hash, mustChangePassword: false, updatedAt: new Date() }).where(eq(usersTable.id, userId));
   }

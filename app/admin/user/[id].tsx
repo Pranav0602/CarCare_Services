@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -19,7 +19,14 @@ export default function AdminUserDetail() {
   const mutations = useAdminMutations();
   const [statusVisible, setStatusVisible] = useState(false);
   const [roleVisible, setRoleVisible] = useState(false);
+  const [revokeVisible, setRevokeVisible] = useState(false);
   const [pickedRole, setPickedRole] = useState<string>('CUSTOMER');
+
+  /* eslint-disable react-hooks/set-state-in-effect -- seed the role picker from the loaded user's actual role */
+  useEffect(() => {
+    if (data?.user?.role) setPickedRole(data.user.role);
+  }, [data?.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (isLoading) return <SafeAreaView style={styles.safe}><ActivityIndicator color={colors.navy} style={{ marginTop: 60 }} /></SafeAreaView>;
   const user = data?.user;
@@ -51,6 +58,15 @@ export default function AdminUserDetail() {
           <Text style={styles.muted}>Bookings: {data.bookingCount ?? 0} • Vehicles: {(data.vehicles ?? []).length} • Addresses: {(data.addresses ?? []).length}</Text>
         </View>
 
+        {(data.addresses ?? []).length ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Saved addresses</Text>
+            {(data.addresses ?? []).map((a: any) => (
+              <Text key={a.id} style={styles.body}>{[a.label, a.addressLine1, a.city, a.postalCode].filter(Boolean).join(' • ')}{a.latitude != null ? ` (${Number(a.latitude).toFixed(4)}, ${Number(a.longitude).toFixed(4)})` : ''}</Text>
+            ))}
+          </View>
+        ) : null}
+
         {(data.vehicles ?? []).length ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Vehicles</Text>
@@ -79,7 +95,7 @@ export default function AdminUserDetail() {
             ))}
           </View>
           <Button title="Change role…" variant="outline" onPress={() => setRoleVisible(true)} />
-          <Button title="Revoke all sessions" variant="outline" onPress={() => { void run(() => mutations.revokeSessions.mutateAsync(id), 'All sessions revoked.'); }} />
+          <Button title="Revoke all sessions" variant="outline" onPress={() => setRevokeVisible(true)} />
           <Text style={styles.hint}>Role changes and suspensions revoke refresh tokens immediately and are audit-logged. You cannot suspend yourself or the last active admin.</Text>
         </View>
 
@@ -95,6 +111,7 @@ export default function AdminUserDetail() {
 
       <ConfirmReasonModal visible={statusVisible} title={isSuspended ? 'Reactivate this account?' : 'Suspend this account?'} message={isSuspended ? 'The user will be able to sign in again immediately.' : 'The user will be signed out everywhere right away.'} confirmLabel={isSuspended ? 'Reactivate' : 'Suspend'} requireReason={!isSuspended} danger={!isSuspended} loading={mutations.updateUserStatus.isPending} onCancel={() => setStatusVisible(false)} onConfirm={(reason) => { setStatusVisible(false); void run(() => mutations.updateUserStatus.mutateAsync({ id, dto: { status: isSuspended ? 'ACTIVE' : 'SUSPENDED', reason: reason || undefined } }), isSuspended ? 'Account reactivated.' : 'Account suspended.'); }} />
       <ConfirmReasonModal visible={roleVisible} title={`Change role to ${pickedRole}?`} message="Their sessions will be revoked and they must sign in again with the new role." confirmLabel="Change role" requireReason={false} loading={mutations.updateUserRole.isPending} onCancel={() => setRoleVisible(false)} onConfirm={() => { setRoleVisible(false); void run(() => mutations.updateUserRole.mutateAsync({ id, role: pickedRole }), 'Role updated.'); }} />
+      <ConfirmReasonModal visible={revokeVisible} title="Revoke all sessions?" message="The user will be signed out on every device and must sign in again. This does not change their password or account status." confirmLabel="Revoke sessions" requireReason={false} danger loading={mutations.revokeSessions.isPending} onCancel={() => setRevokeVisible(false)} onConfirm={() => { setRevokeVisible(false); void run(() => mutations.revokeSessions.mutateAsync(id), 'All sessions revoked.'); }} />
     </SafeAreaView>
   );
 }

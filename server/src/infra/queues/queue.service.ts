@@ -57,12 +57,26 @@ export class QueueService implements OnApplicationBootstrap {
   }
 
   async enqueueServiceRequestExpiry(requestId: string, delayMinutes: number): Promise<string> {
-    const job = await this.serviceRequestExpiry.add('expire', { requestId } as ServiceRequestExpiryJobData, {
-      delay: Math.max(1, Math.round(delayMinutes * 60 * 1000)),
-      removeOnComplete: true,
-      removeOnFail: true,
-    });
-    return job.id ?? '';
+    // Fail-open: when Redis/BullMQ is unreachable the add() call can hang
+    // indefinitely (ioredis retries forever), which would stall request
+    // creation. Bound it; the expiry sweep (once Redis is back) still
+    // cancels stale PENDING/QUOTED requests, so a dropped enqueue degrades
+    // to delayed expiry instead of a hung request.
+    const timeoutMs = Number(this.config.get('EXPIRY_ENQUEUE_TIMEOUT_MS', '3000'));
+    try {
+      const job = await withTimeout(
+        this.serviceRequestExpiry.add('expire', { requestId } as ServiceRequestExpiryJobData, {
+          delay: Math.max(1, Math.round(delayMinutes * 60 * 1000)),
+          removeOnComplete: true,
+          removeOnFail: true,
+        }),
+        Math.max(100, timeoutMs),
+      );
+      return job.id ?? '';
+    } catch {
+      console.warn(`[queues] expiry enqueue timed out/failed for request ${requestId} — sweep will pick it up if Redis recovers`);
+      return '';
+    }
   }
 
   async addExpirySweepRepeatable(): Promise<void> {

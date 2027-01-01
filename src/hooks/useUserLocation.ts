@@ -57,15 +57,35 @@ export function useUserLocation(): UseUserLocationResult {
     setStatus('loading');
     setError(null);
     try {
+      const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
+      if (!servicesEnabled) {
+        setError('Location services are turned off');
+        setStatus('unavailable');
+        return null;
+      }
       const { status: perm } = await Location.requestForegroundPermissionsAsync();
       if (perm !== 'granted') {
         setError('Location permission denied');
         setStatus('permission-denied');
         return null;
       }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.BestForNavigation });
-      const coords = pos.coords;
-      if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
+      let coords: Location.LocationObjectCoords | null = null;
+      try {
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        coords = pos.coords;
+      } catch {
+        const last = await Location.getLastKnownPositionAsync().catch(() => null);
+        coords = last?.coords ?? null;
+      }
+      if (
+        !coords ||
+        !Number.isFinite(coords.latitude) ||
+        !Number.isFinite(coords.longitude) ||
+        coords.latitude < -90 ||
+        coords.latitude > 90 ||
+        coords.longitude < -180 ||
+        coords.longitude > 180
+      ) {
         throw new Error('Location unavailable');
       }
       const loc: UserLocation = {

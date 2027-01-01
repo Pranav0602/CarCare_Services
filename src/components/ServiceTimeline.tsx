@@ -12,7 +12,8 @@ interface ServiceTimelineProps {
   trackingLogs?: TrackingLog[];
 }
 
-const stageOrder: Record<string, number> = {
+/** Request status → SERVICE_STAGES index (PENDING→REQUESTED, ACCEPTED→CHECKED_IN, …). */
+const STATUS_STAGE_INDEX: Record<string, number> = {
   PENDING: 0,
   QUOTED: 1,
   ACCEPTED: 2,
@@ -23,7 +24,7 @@ const stageOrder: Record<string, number> = {
 };
 
 export function ServiceTimeline({ status, createdAt, trackingLogs }: ServiceTimelineProps) {
-  const current = stageOrder[status] ?? 0;
+  const current = STATUS_STAGE_INDEX[status] ?? 0;
   const cancelled = status === 'CANCELLED';
 
   return (
@@ -31,7 +32,7 @@ export function ServiceTimeline({ status, createdAt, trackingLogs }: ServiceTime
       {SERVICE_STAGES.map((stage: ServiceStage, index: number) => {
         const state = cancelled
           ? 'cancelled'
-          : status === stage.stageName
+          : index === current
             ? 'active'
             : index < current
               ? 'completed'
@@ -49,7 +50,9 @@ export function ServiceTimeline({ status, createdAt, trackingLogs }: ServiceTime
             <View style={styles.textWrap}>
               <Text style={[styles.stageTitle, styles[`title_${state}`]]}>{stage.label}</Text>
               <Text style={styles.stageDesc}>{stage.description}</Text>
-              {index === current && state === 'active' ? <Text style={styles.stageTime}>{formatDateTime(createdAt)}</Text> : null}
+              {index === current && state === 'active'
+                ? <Text style={styles.stageTime}>{formatDateTime(trackingLogs?.find((l) => l.stageName === stage.stageName)?.createdAt ?? createdAt)}</Text>
+                : null}
             </View>
           </View>
         );
@@ -64,6 +67,7 @@ export function ServiceTimeline({ status, createdAt, trackingLogs }: ServiceTime
               <Text style={styles.logStage}>{log.stageName}</Text>
               <Text style={styles.logTime}>{formatDateTime(log.createdAt)}</Text>
               {log.remarks ? <Text style={styles.logRemarks}>{log.remarks}</Text> : null}
+              {log.actorRole ? <Text style={styles.logActor}>by {log.actorRole.toLowerCase()}</Text> : null}
               {log.mediaUrls?.length ? (
                 <View style={styles.logMedia}>
                   {log.mediaUrls.slice(0, 4).map((uri) => (
@@ -115,6 +119,7 @@ const styles = StyleSheet.create({
   logStage: { fontSize: 12, fontWeight: '800', color: colors.textPrimary },
   logTime: { fontSize: 11, color: colors.textMuted },
   logRemarks: { fontSize: 12, color: colors.textSecondary },
+  logActor: { fontSize: 11, color: colors.textMuted, fontStyle: 'italic' },
   logMedia: { flexDirection: 'row', gap: 6, marginTop: 4 },
   logThumb: { width: 56, height: 56, borderRadius: 8 },
 });

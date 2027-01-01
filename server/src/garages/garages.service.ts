@@ -15,6 +15,18 @@ import {
   Quote,
 } from '../infra/database/schema';
 
+/** Coordinates must arrive as a valid pair (or both absent) within geographic range. */
+export function assertCoordinatePair(latitude: unknown, longitude: unknown): void {
+  const hasLat = latitude !== undefined && latitude !== null;
+  const hasLng = longitude !== undefined && longitude !== null;
+  if (hasLat !== hasLng) throw new BadRequestException('latitude and longitude must be provided together');
+  if (!hasLat) return;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw new BadRequestException('latitude must be between -90 and 90');
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) throw new BadRequestException('longitude must be between -180 and 180');
+}
+
 export interface SearchGaragesDto {
   latitude: number;
   longitude: number;
@@ -212,6 +224,7 @@ export class GaragesService {
     const clean: Record<string, unknown> = {};
     for (const k of allowed) if (dto[k] !== undefined) clean[k] = dto[k];
     if (typeof clean.name !== 'string' || !clean.name.trim()) throw new BadRequestException('name is required');
+    assertCoordinatePair(clean.latitude, clean.longitude);
     const [garage] = await this.db.db
       .insert(garages)
       .values({
@@ -243,6 +256,10 @@ export class GaragesService {
     // Strip server-controlled fields so owners cannot self-verify / forge ratings or commission.
     const { isVerified: _iv, verificationStatus: _vs, verifiedBy: _vb, verifiedAt: _va, commissionRate: _cr, ratingAvg: _ra, totalReviews: _tr, ownerId: _oid, rejectionReason: _rr, ...rest } = dto as Partial<Garage> & Record<string, unknown>;
     void _iv; void _vs; void _vb; void _va; void _cr; void _ra; void _tr; void _oid; void _rr;
+    // Coordinate updates must be a valid pair in a single request.
+    if (rest.latitude !== undefined || rest.longitude !== undefined) {
+      assertCoordinatePair(rest.latitude, rest.longitude);
+    }
     const [garage] = await this.db.db
       .update(garages)
       .set({ ...(rest as Partial<Garage>), updatedAt: new Date() })

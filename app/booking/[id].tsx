@@ -1,36 +1,21 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View, Alert, Linking } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Alert, Linking } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { ServiceTimeline } from '@/components/ServiceTimeline';
 import { QuoteReview } from '@/components/QuoteReview';
+import { BookingTrackingMap } from '@/components/BookingTrackingMap';
+import { ConfirmReasonModal } from '@/components/ConfirmReasonModal';
 import { useServiceRequest, useQuotes, useMessages, useVehicles, useGarage } from '@/hooks/queries';
-import { useQuery } from '@tanstack/react-query';
-import { serviceRequestsApi } from '@/api/endpoints';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { addressesApi, reviewsApi, serviceRequestsApi } from '@/api/endpoints';
 import { STATUS_LABELS } from '@/constants/services';
 import { formatDateTime, formatMoney, formatVehicleLabel } from '@/utils/formatters';
+import { isValidCoordinatePair, type LatLng } from '@/utils/geo';
+import { newIdempotencyKey } from '@/utils/idempotency';
 import { colors, radius, cardShadow } from '@/theme';
-
-const TRACK_STEPS = ['Requested', 'Quote', 'In Progress', 'Ready'] as const;
-
-function trackStepIndex(status: string): number {
-  switch (status) {
-    case 'PENDING':
-      return 0;
-    case 'QUOTED':
-      return 1;
-    case 'ACCEPTED':
-    case 'IN_PROGRESS':
-      return 2;
-    case 'READY':
-    case 'COMPLETED':
-      return 3;
-    default:
-      return 0;
-  }
-}
 
 export default function BookingDetail() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -41,10 +26,94 @@ export default function BookingDetail() {
   const { data: messages } = useMessages(requestId);
   const { data: vehicles } = useVehicles();
   const { data: garageData } = useGarage(request?.garageId);
-  const { data: trackingLogs } = useQuery({ queryKey: ['service-requests', requestId, 'tracking-logs'], queryFn: () => serviceRequestsApi.trackingLogs(requestId), enabled: !!requestId, refetchInterval: 5000 });
+  const { data: addresses } = useQuery({ queryKey: ['addresses'], queryFn: addressesApi.list, enabled: !!request?.addressId });
+  const isTerminal = request?.status === 'COMPLETED' || request?.status === 'CANCELLED';
+  const { data: trackingLogs } = useQuery({
+    queryKey: ['service-requests', requestId, 'tracking-logs'],
+    queryFn: () => serviceRequestsApi.trackingLogs(requestId),
+    enabled: !!requestId,
+    refetchInterval: isTerminal ? false : 5000,
+  });
+
+  const qc = useQueryClient();
+  const [rejectVisible, setRejectVisible] = useState(false);
+  const [cancelVisible, setCancelVisible] = useState(false);
+  const [proposeVisible, setProposeVisible] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewDone, setReviewDone] = useState(false);
+  const idemKeys = useRef<Record<string, string>>({});
+  const idemKey = (action: string) => {
+    if (!idemKeys.current[action]) idemKeys.current[action] = newIdempotencyKey();
+    return idemKeys.current[action];
+  };
+
+  const invalidateBooking = () => {
+    void qc.invalidateQueries({ queryKey: ['service-requests', requestId] });
+    void qc.invalidateQueries({ queryKey: ['service-requests', requestId, 'quotes'] });
+    void qc.invalidateQueries({ queryKey: ['service-requests', requestId, 'tracking-logs'] });
+    void qc.invalidateQueries({ queryKey: ['service-requests'] });
+  };
+
+  const actionError = (title: string) => (err: unknown) =>
+    Alert.alert(title, (err as Error)?.message ?? 'Please try again.');
+
+  const approveMutation = useMutation({
+    mutationFn: () => serviceRequestsApi.approveQuote(requestId, idemKey('approve')),
+    onSuccess: invalidateBooking,
+    onError: actionError('Could not approve quote'),
+  });
+  const rejectMutation = useMutation({
+    mutationFn: (reason: string) => serviceRequestsApi.rejectQuote(requestId, reason || undefined, idemKey('reject')),
+    onSuccess: () => {
+      setRejectVisible(false);
+      invalidateBooking();
+    },
+    onError: actionError('Could not reject quote'),
+  });
+  const proposeMutation = useMutation({
+    mutationFn: (notes: string) => serviceRequestsApi.proposeQuote(requestId, { notes }),
+    onSuccess: () => {
+      setProposeVisible(false);
+      invalidateBooking();
+    },
+    onError: actionError('Could not send your request'),
+  });
+  const cancelMutation = useMutation({
+    mutationFn: (reason: string) => serviceRequestsApi.cancel(requestId, reason || undefined),
+    onSuccess: () => {
+      setCancelVisible(false);
+      invalidateBooking();
+    },
+    onError: actionError('Could not cancel booking'),
+  });
+  const reviewMutation = useMutation({
+    mutationFn: () => reviewsApi.create({ serviceRequestId: requestId, rating: reviewRating, comment: reviewComment.trim() || undefined }),
+    onSuccess: () => {
+      setReviewDone(true);
+      if (request?.garageId) {
+        void qc.invalidateQueries({ queryKey: ['reviews', request.garageId] });
+        void qc.invalidateQueries({ queryKey: ['garages', request.garageId] });
+      }
+    },
+    onError: actionError('Could not submit review'),
+  });
 
   const vehicle = useMemo(() => vehicles?.find((v) => v.id === request?.vehicleId), [vehicles, request?.vehicleId]);
   const garage = garageData?.garage;
+  const customerAddress = useMemo(
+    () => (request?.addressId ? addresses?.find((a) => a.id === request.addressId) : undefined),
+    [addresses, request],
+  );
+  const customerLocation: LatLng | null = useMemo(() => {
+    const a = customerAddress;
+    if (!a || a.latitude == null || a.longitude == null) return null;
+    return isValidCoordinatePair(a.latitude, a.longitude) ? { latitude: Number(a.latitude), longitude: Number(a.longitude) } : null;
+  }, [customerAddress]);
+  const garageLocation: LatLng | null = useMemo(() => {
+    if (!garage || garage.latitude == null || garage.longitude == null) return null;
+    return isValidCoordinatePair(garage.latitude, garage.longitude) ? { latitude: garage.latitude, longitude: garage.longitude } : null;
+  }, [garage]);
 
   if (isLoading) {
     return (
@@ -76,7 +145,13 @@ export default function BookingDetail() {
   const canChat = request.status !== 'COMPLETED' && request.status !== 'CANCELLED';
   const isLive = request.status !== 'COMPLETED' && request.status !== 'CANCELLED';
   const isDone = request.status === 'COMPLETED';
-  const stepIdx = request.status === 'CANCELLED' ? -1 : trackStepIndex(request.status);
+  const busyAction: 'approve' | 'reject' | 'propose' | null = approveMutation.isPending
+    ? 'approve'
+    : rejectMutation.isPending
+      ? 'reject'
+      : proposeMutation.isPending
+        ? 'propose'
+        : null;
 
   const onCall = () => {
     const phone = garage?.phone;
@@ -85,6 +160,20 @@ export default function BookingDetail() {
       return;
     }
     void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert('Could not place call', 'Please try again from your phone app.'));
+  };
+
+  const onNavigate = () => {
+    let query: string | null = null;
+    if (garageLocation) {
+      query = `${garageLocation.latitude},${garageLocation.longitude}`;
+    } else if (garage?.address) {
+      query = encodeURIComponent([garage.address, garage.city].filter(Boolean).join(' '));
+    }
+    if (!query) {
+      Alert.alert('Location unavailable', 'This garage has not pinned its location yet.');
+      return;
+    }
+    void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`).catch(() => undefined);
   };
 
   const onPartsInfo = () => {
@@ -124,6 +213,17 @@ export default function BookingDetail() {
           <Text style={styles.heroId}>ID: {request.id.slice(0, 16)}</Text>
         </View>
 
+        {garageLocation || customerLocation ? (
+          <BookingTrackingMap
+            customerLocation={customerLocation}
+            garageLocation={garageLocation}
+            customerLabel="Pickup / home"
+            garageLabel={garage?.name ?? 'Garage'}
+            statusLabel={STATUS_LABELS[request.status] ?? request.status}
+            onNavigate={onNavigate}
+          />
+        ) : null}
+
         {/* Quick actions (prototype Call / Chat / Parts) */}
         <View style={styles.actionsRow}>
           <TouchableOpacity style={[styles.actionBtn, styles.actionCall]} onPress={onCall} accessibilityLabel="Call garage">
@@ -143,34 +243,11 @@ export default function BookingDetail() {
             <Ionicons name="cube-outline" size={16} color={colors.brandOrange} />
             <Text style={styles.actionText}>Parts</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.actionBtn, styles.actionNav]} onPress={onNavigate} accessibilityLabel="Navigate to garage">
+            <Ionicons name="navigate-outline" size={16} color={colors.navy} />
+            <Text style={styles.actionText}>Navigate</Text>
+          </TouchableOpacity>
         </View>
-
-        {/* Horizontal stepper */}
-        {stepIdx >= 0 ? (
-          <View style={styles.card}>
-            <View style={styles.stepperRow}>
-              {TRACK_STEPS.map((label, i) => {
-                const done = i < stepIdx || isDone;
-                const active = i === stepIdx && !isDone;
-                return (
-                  <View key={label} style={styles.stepCol}>
-                    <View style={[styles.stepCircle, (done || active) && styles.stepCircleActive]}>
-                      {done ? (
-                        <Ionicons name="checkmark" size={11} color="#FFFFFF" />
-                      ) : (
-                        <Text style={[styles.stepNum, active && styles.stepNumActive]}>{i + 1}</Text>
-                      )}
-                    </View>
-                    <Text style={[styles.stepLabel, (done || active) && styles.stepLabelActive]} numberOfLines={1}>
-                      {label}
-                    </Text>
-                    {i < TRACK_STEPS.length - 1 ? <View style={[styles.stepLine, i < stepIdx || isDone ? styles.stepLineDone : null]} /> : null}
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Service Timeline</Text>
@@ -181,21 +258,10 @@ export default function BookingDetail() {
           <QuoteReview
             quote={quote}
             request={request}
-            onApprove={() => {
-              void (async () => {
-                const { serviceRequestsApi } = await import('@/api/endpoints');
-                await serviceRequestsApi.approveQuote(request.id);
-              })();
-            }}
-            onReject={() => {
-              void (async () => {
-                const { serviceRequestsApi } = await import('@/api/endpoints');
-                await serviceRequestsApi.rejectQuote(request.id);
-              })();
-            }}
-            onNegotiate={() => {
-              router.push({ pathname: '/chat/[id]', params: { id: request.id } });
-            }}
+            busyAction={busyAction}
+            onApprove={() => approveMutation.mutate()}
+            onReject={() => setRejectVisible(true)}
+            onNegotiate={() => setProposeVisible(true)}
             onContactMechanic={() => {
               router.push({ pathname: '/chat/[id]', params: { id: request.id } });
             }}
@@ -213,11 +279,11 @@ export default function BookingDetail() {
         {request.issueImages?.length ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Damage photos</Text>
-            {request.issueImages.map((uri, i) => (
-              <Text key={i} style={styles.photoHint} numberOfLines={1}>
-                {uri.slice(0, 80)}…
-              </Text>
-            ))}
+            <View style={styles.photoRow}>
+              {request.issueImages.map((uri, i) => (
+                <Image key={`${uri}-${i}`} source={{ uri }} style={styles.photoThumb} resizeMode="cover" accessibilityLabel={`Damage photo ${i + 1}`} />
+              ))}
+            </View>
           </View>
         ) : null}
 
@@ -231,7 +297,85 @@ export default function BookingDetail() {
             ))}
           </View>
         ) : null}
+
+        {canChat ? (
+          <TouchableOpacity style={styles.cancelBtn} onPress={() => setCancelVisible(true)} accessibilityRole="button">
+            <Text style={styles.cancelBtnText}>Cancel booking</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {isDone ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Rate your service</Text>
+            {reviewDone ? (
+              <Text style={styles.reviewThanks}>Thanks! Your review was submitted.</Text>
+            ) : (
+              <>
+                <View style={styles.starRow}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity key={star} onPress={() => setReviewRating(star)} accessibilityLabel={`Rate ${star}`} accessibilityRole="button">
+                      <Ionicons name={star <= reviewRating ? 'star' : 'star-outline'} size={28} color={colors.amber} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  style={styles.reviewInput}
+                  value={reviewComment}
+                  onChangeText={setReviewComment}
+                  placeholder="How was the service? (optional)"
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  accessibilityLabel="Review comment"
+                />
+                <TouchableOpacity
+                  style={[styles.reviewSubmitBtn, reviewMutation.isPending && styles.buttonDisabled]}
+                  onPress={() => reviewMutation.mutate()}
+                  disabled={reviewMutation.isPending}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.reviewSubmitText}>{reviewMutation.isPending ? 'Submitting…' : 'Submit review'}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        ) : null}
       </ScrollView>
+
+      <ConfirmReasonModal
+        visible={rejectVisible}
+        title="Reject this quote?"
+        message="The booking will be cancelled and the garage will be notified."
+        confirmLabel="Reject quote"
+        cancelLabel="Keep quote"
+        requireReason={false}
+        danger
+        loading={rejectMutation.isPending}
+        onCancel={() => setRejectVisible(false)}
+        onConfirm={(reason) => rejectMutation.mutate(reason)}
+      />
+      <ConfirmReasonModal
+        visible={proposeVisible}
+        title="Request changes"
+        message="Describe what you would like changed — the garage will revise the quote (or reply in chat)."
+        confirmLabel="Send request"
+        cancelLabel="Not now"
+        requireReason
+        loading={proposeMutation.isPending}
+        onCancel={() => setProposeVisible(false)}
+        onConfirm={(notes) => proposeMutation.mutate(notes)}
+      />
+      <ConfirmReasonModal
+        visible={cancelVisible}
+        title="Cancel this booking?"
+        message="The garage will be notified. You can tell them why (optional)."
+        confirmLabel="Cancel booking"
+        cancelLabel="Keep booking"
+        requireReason={false}
+        danger
+        loading={cancelMutation.isPending}
+        onCancel={() => setCancelVisible(false)}
+        onConfirm={(reason) => cancelMutation.mutate(reason)}
+      />
     </SafeAreaView>
   );
 }
@@ -266,6 +410,7 @@ const styles = StyleSheet.create({
   actionCall: { backgroundColor: colors.successSoft },
   actionChat: { backgroundColor: colors.brandBlueSoft },
   actionParts: { backgroundColor: colors.surfaceMuted },
+  actionNav: { backgroundColor: colors.surface },
   actionText: { fontSize: 11, fontWeight: '800', color: colors.textPrimary },
   actionCallText: { color: '#047857' },
   actionChatText: { color: '#1D4ED8' },
@@ -283,7 +428,16 @@ const styles = StyleSheet.create({
   stepLineDone: { backgroundColor: colors.brandOrange },
   chatButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.brandOrange, borderRadius: radius.lg, paddingVertical: 14 },
   chatLabel: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  photoHint: { fontSize: 11, color: colors.textMuted },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  photoThumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.surfaceMuted },
+  cancelBtn: { alignItems: 'center', paddingVertical: 12 },
+  cancelBtnText: { color: colors.danger, fontSize: 14, fontWeight: '700' },
+  starRow: { flexDirection: 'row', gap: 6 },
+  reviewInput: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: colors.textPrimary, backgroundColor: colors.inputBackground, minHeight: 64, textAlignVertical: 'top' },
+  reviewSubmitBtn: { backgroundColor: colors.brandOrange, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center' },
+  reviewSubmitText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  reviewThanks: { fontSize: 13, color: colors.success },
+  buttonDisabled: { opacity: 0.55 },
   msgRow: { borderRadius: radius.md, padding: 10, maxWidth: '82%', marginBottom: 4 },
   msgRowMine: { backgroundColor: colors.brandOrangeSoft, alignSelf: 'flex-end' },
   msgRowTheirs: { backgroundColor: colors.surfaceMuted, alignSelf: 'flex-start' },

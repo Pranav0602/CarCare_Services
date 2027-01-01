@@ -137,7 +137,10 @@ export class AdminService {
     const [garage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, id)).limit(1);
     if (!garage) throw new NotFoundException('Garage not found');
     const [owner] = garage.ownerId ? await this.db.db.select().from(usersTable).where(eq(usersTable.id, garage.ownerId)).limit(1) : [];
-    const services = await this.db.db.select().from(garageServices).where(eq(garageServices.garageId, id));
+    const serviceRows = await this.db.db.select().from(garageServices).where(eq(garageServices.garageId, id));
+    const catalogRows = await this.db.db.select().from(servicesCatalog).catch(() => [] as Array<{ id: string; name: string }>);
+    const catalogNames = new Map(catalogRows.map((c) => [c.id, c.name]));
+    const services = serviceRows.map((s) => ({ ...s, serviceName: catalogNames.get(s.serviceId) ?? null }));
     const recentRequests = await this.db.db.select().from(serviceRequests).where(eq(serviceRequests.garageId, id)).orderBy(sql`${serviceRequests.createdAt} DESC`).limit(10);
     const audit = await this.db.db.select().from(auditLogs).where(eq(auditLogs.entityId, id)).orderBy(sql`${auditLogs.createdAt} DESC`).limit(20).catch(() => []);
     const { passwordHash: _ph, ...safeOwner } = (owner ?? {}) as Record<string, unknown>;
@@ -148,14 +151,19 @@ export class AdminService {
     const [garage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, id)).limit(1);
     if (!garage) throw new NotFoundException('Garage not found');
     const now = new Date();
+    const current = garage.verificationStatus ?? 'PENDING';
     let patch: Record<string, unknown> = { updatedAt: now };
     if (dto.action === 'APPROVE') {
-      patch = { ...patch, verificationStatus: 'APPROVED', isVerified: true, verifiedBy: actor.userId, verifiedAt: now, rejectionReason: null };
+      if (current === 'APPROVED') throw new BadRequestException('Garage is already approved');
+      // Reactivation also reopens orders (fixes approved-but-closed garages).
+      patch = { ...patch, verificationStatus: 'APPROVED', isVerified: true, verifiedBy: actor.userId, verifiedAt: now, rejectionReason: null, isAcceptingOrders: true };
     } else if (dto.action === 'REJECT') {
       if (!dto.reason?.trim()) throw new BadRequestException('A reason is required to reject a garage');
-      patch = { ...patch, verificationStatus: 'REJECTED', isVerified: false, rejectionReason: dto.reason.trim(), verifiedBy: actor.userId, verifiedAt: now };
+      if (current === 'REJECTED') throw new BadRequestException('Garage is already rejected');
+      patch = { ...patch, verificationStatus: 'REJECTED', isVerified: false, rejectionReason: dto.reason.trim(), verifiedBy: actor.userId, verifiedAt: now, isAcceptingOrders: false };
     } else {
       if (!dto.reason?.trim()) throw new BadRequestException('A reason is required to suspend a garage');
+      if (current === 'SUSPENDED') throw new BadRequestException('Garage is already suspended');
       patch = { ...patch, verificationStatus: 'SUSPENDED', isVerified: false, rejectionReason: dto.reason.trim(), isAcceptingOrders: false };
     }
     const [updated] = await this.db.db.update(garagesTable).set(patch).where(eq(garagesTable.id, id)).returning();
@@ -213,6 +221,14 @@ export class AdminService {
 
   async createUser(dto: { role: 'GARAGE_OWNER' | 'ADMIN'; phone?: string; email?: string; fullName?: string; password?: string }, actor: AdminActor) {
     if (!dto.phone && !dto.email) throw new BadRequestException('phone or email is required');
+    // Friendly duplicate check instead of a raw unique-violation 500.
+    const dupConditions = [];
+    if (dto.phone) dupConditions.push(eq(usersTable.phone, dto.phone));
+    if (dto.email) dupConditions.push(sql`lower(${usersTable.email}) = lower(${dto.email})`);
+    if (dupConditions.length) {
+      const [dup] = await this.db.db.select({ id: usersTable.id }).from(usersTable).where(or(...dupConditions)).limit(1);
+      if (dup) throw new BadRequestException('An account with this phone or email already exists');
+    }
     const generated = !dto.password;
     const password = dto.password ?? randomBytes(9).toString('base64url') + 'A1!';
     const hash = await bcrypt.hash(password, 10);
@@ -254,6 +270,7 @@ export class AdminService {
   async updateUserRole(id: string, role: string, actor: AdminActor) {
     const [user] = await this.db.db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
     if (!user) throw new NotFoundException('User not found');
+    if (id === actor.userId && role !== user.role) throw new ForbiddenException('You cannot change your own role');
     if (user.role === 'ADMIN' && role !== 'ADMIN' && (await this.countActiveAdmins()) <= 1) {
       throw new ForbiddenException('Cannot remove the last active admin');
     }
@@ -320,6 +337,9 @@ export class AdminService {
 
   async reassignRequest(id: string, dto: { garageId: string; reason?: string }, actor: AdminActor) {
     const request = await this.requestsSvc.getRequestById(id);
+    if (request.status === 'COMPLETED' || request.status === 'CANCELLED') {
+      throw new BadRequestException('Terminal requests cannot be reassigned');
+    }
     const [newGarage] = await this.db.db.select().from(garagesTable).where(eq(garagesTable.id, dto.garageId)).limit(1);
     if (!newGarage) throw new NotFoundException('Target garage not found');
     if (newGarage.verificationStatus !== 'APPROVED' || !newGarage.isAcceptingOrders) {
@@ -342,6 +362,9 @@ export class AdminService {
 
   async overrideStatus(id: string, dto: { status: string; reason: string }, actor: AdminActor) {
     const request = await this.requestsSvc.getRequestById(id);
+    if (request.status === 'COMPLETED' || request.status === 'CANCELLED') {
+      throw new BadRequestException('Terminal requests cannot be overridden');
+    }
     const patch: Record<string, unknown> = { status: dto.status };
     if (dto.status === 'COMPLETED') patch.completedAt = new Date();
     if (dto.status === 'CANCELLED') { patch.cancelledByRole = 'ADMIN'; patch.cancellationReason = dto.reason; }
@@ -357,7 +380,10 @@ export class AdminService {
   }
 
   async updatePayout(id: string, payoutStatus: string, actor: AdminActor) {
-    await this.requestsSvc.getRequestById(id);
+    const request = await this.requestsSvc.getRequestById(id);
+    if (request.status !== 'COMPLETED') {
+      throw new BadRequestException('Payout status can only be set on completed requests');
+    }
     const [updated] = await this.db.db.update(serviceRequests).set({ payoutStatus }).where(eq(serviceRequests.id, id)).returning();
     await this.audit.record({ actorId: actor.userId, actorRole: 'ADMIN', action: 'request.payout', entityType: 'service_request', entityId: id, metadata: { payoutStatus }, ipAddress: actor.ip });
     return updated;

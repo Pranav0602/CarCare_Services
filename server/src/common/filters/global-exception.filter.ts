@@ -1,4 +1,4 @@
-import { Catch, ArgumentsHost, HttpException, HttpStatus, ExceptionFilter } from '@nestjs/common';
+import { Catch, ArgumentsHost, HttpException, HttpStatus, ExceptionFilter, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 export interface ApiErrorBody {
@@ -13,12 +13,20 @@ const DEFAULT_ERROR = 'InternalServerError';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(GlobalExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<Request>();
 
     const status = this.statusOf(exception);
+    if (status >= 500) {
+      // Server-side only: raw errors (e.g. Drizzle "Failed query: ... params: +91...")
+      // must never reach clients. Log the detail, return a generic message.
+      const detail = exception instanceof Error ? exception.stack || exception.message : String(exception);
+      this.logger.error(`${req.method ?? ''} ${req.originalUrl || req.url || ''} -> ${status}: ${detail}`);
+    }
     res.status(status).send(this.bodyOf(exception, status, req));
   }
 
@@ -33,10 +41,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const response = exception.getResponse() as Record<string, unknown>;
       const rawMessage = response?.message ?? DEFAULT_ERROR;
-      message = Array.isArray(rawMessage) ? rawMessage.join('; ') : String(rawMessage);
-      error = typeof response?.error === 'string' ? response.error : this.defaultErrorName(status);
+      message = status >= 500 ? 'Internal server error. Please try again later.' : Array.isArray(rawMessage) ? rawMessage.join('; ') : String(rawMessage);
+      error = typeof response?.error === 'string' && status < 500 ? response.error : this.defaultErrorName(status);
     } else if (exception instanceof Error) {
-      message = exception.message || DEFAULT_ERROR;
+      // 5xx from unexpected errors: do not leak internal/Drizzle/SQL messages to clients.
+      message = status >= 500 ? 'Internal server error. Please try again later.' : exception.message || DEFAULT_ERROR;
       error = this.defaultErrorName(status);
     } else {
       message = DEFAULT_ERROR;

@@ -58,12 +58,19 @@ export class QuotesService {
       if (!garage || garage.ownerId !== actorObj.userId) throw new ForbiddenException('Not the garage owner of this quote');
     }
     if (quote.status !== 'PENDING') throw new BadRequestException('Quote is not in PENDING state');
+    const parentRequest = await this.svc.getRequestById(quote.serviceRequestId);
+    if (parentRequest.status !== 'PENDING' && parentRequest.status !== 'QUOTED') {
+      throw new BadRequestException('Quote can only be revised while the request is pending a quote decision');
+    }
 
     const items = dto.items
       ? dto.items.map((item) => ({ description: item.description, qty: Math.max(1, Math.round(item.qty ?? 1)), unit_price: Number(item.unitPrice ?? 0) }))
       : (quote.items as Array<{ description: string; qty: number; unit_price: number }>);
     const tax = dto.tax !== undefined ? dto.tax : Number(quote.tax ?? 0);
-    const total = dto.total !== undefined && !dto.items && dto.tax === undefined ? dto.total : computeQuoteTotal(items, tax);
+    // Totals are always recomputed server-side — a client-supplied `total` is
+    // never trusted (previously trusted when items/tax were absent).
+    void dto.total;
+    const total = computeQuoteTotal(items, tax);
     const validUntil = dto.validUntil ? new Date(dto.validUntil) : quote.validUntil ?? undefined;
     if (validUntil && Number.isNaN(new Date(validUntil).getTime())) throw new BadRequestException('validUntil must be a valid timestamp');
 

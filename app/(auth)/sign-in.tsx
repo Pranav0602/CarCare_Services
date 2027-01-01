@@ -173,9 +173,13 @@ export default function SignIn() {
             </>
           )}
 
-          <Pressable onPress={() => router.push('/(auth)/admin-sign-in')} style={styles.adminLink} accessibilityLabel="Admin sign in">
-            <Ionicons name="shield-checkmark-outline" size={14} color={colors.textMuted} />
-            <Text style={styles.adminLinkText}>Platform admin? Sign in</Text>
+          <Pressable onPress={() => router.push('/(auth)/admin-sign-in')} style={styles.adminLink} accessibilityLabel="Admin sign in" accessibilityRole="button">
+            <Ionicons name="shield-checkmark" size={17} color="#FFFFFF" />
+            <View style={styles.flex}>
+              <Text style={styles.adminLinkTitle}>Platform Admin</Text>
+              <Text style={styles.adminLinkText}>Operator sign-in — restricted access</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -215,6 +219,10 @@ const styles = StyleSheet.create({
   submit: { marginTop: 12 },
   retry: { marginTop: 8 },
   partnerHint: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', lineHeight: 17, marginTop: 4 },
-  adminLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 16, paddingVertical: 8 },
-  adminLinkText: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
+  adminLink: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20,
+    backgroundColor: colors.navy, borderRadius: radius.lg, paddingHorizontal: 16, paddingVertical: 14,
+  },
+  adminLinkTitle: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
+  adminLinkText: { fontSize: 11, color: '#CBD5E1', fontWeight: '600', marginTop: 1 },
 });

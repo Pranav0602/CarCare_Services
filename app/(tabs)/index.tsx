@@ -5,8 +5,11 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 
-import { GarageMap } from '@/components/GarageMap';
-import { GarageCarousel } from '@/components/GarageCarousel';
+import { GarageMap, type GarageMapHandle } from '@/components/GarageMap';
+import { GarageCarousel, type GarageCarouselHandle } from '@/components/GarageCarousel';
+import { EmptyState } from '@/components/EmptyState';
+import type { Region } from 'react-native-maps';
+import { distanceMetersBetween } from '@/utils/geo';
 import { Button } from '@/components/Button';
 import { ManualLocationFallback } from '@/components/ManualLocationFallback';
 import { PackageSheet } from '@/components/PackageSheet';
@@ -41,9 +44,14 @@ export default function Discover() {
   const [cartOpen, setCartOpen] = useState(false);
   const [vehicleSheetOpen, setVehicleSheetOpen] = useState(false);
   const [confirmingCart, setConfirmingCart] = useState(false);
+  const [selectedGarageId, setSelectedGarageId] = useState<string | null>(null);
+  const [showSearchThisArea, setShowSearchThisArea] = useState(false);
 
   const scrollRef = useRef<any>(null);
   const garagesY = useRef(0);
+  const mapRef = useRef<GarageMapHandle>(null);
+  const carouselRef = useRef<GarageCarouselHandle>(null);
+  const pendingSearchCenter = useRef<{ latitude: number; longitude: number } | null>(null);
 
   const {
     data: garages,
@@ -65,8 +73,43 @@ export default function Discover() {
     void fetchLocation();
   }, [fetchLocation]);
 
-  const onPressGarage = (garage: Garage) => {
-    router.push({ pathname: '/request/new', params: { garageId: garage.id, garageName: garage.name } });
+  // Map ↔ carousel selection sync (marker tap scrolls the carousel to the
+  // card; carousel settle flies the map to the garage; card tap navigates).
+  const selectGarage = (garage: Garage, from: 'map' | 'carousel') => {
+    setSelectedGarageId(garage.id);
+    if (from === 'carousel') mapRef.current?.animateToGarage(garage);
+    if (from === 'map') carouselRef.current?.scrollToGarage(garage.id);
+  };
+
+  const onPressGarage = (garage: Garage) => selectGarage(garage, 'map');
+
+  const handleRegionChangeComplete = (region: Region) => {
+    if (map.latitude == null || map.longitude == null) return;
+    const center = { latitude: region.latitude, longitude: region.longitude };
+    const moved = distanceMetersBetween(center, { latitude: map.latitude, longitude: map.longitude });
+    if (moved > 400) {
+      pendingSearchCenter.current = center;
+      setShowSearchThisArea(true);
+    }
+  };
+
+  const searchThisArea = () => {
+    const center = pendingSearchCenter.current;
+    if (!center) return;
+    map.setLocation(center.latitude, center.longitude, { source: 'search', label: 'Searched area' });
+    setShowSearchThisArea(false);
+  };
+
+  const recenterOnUser = () => {
+    void (async () => {
+      const loc = await fetchLocation();
+      if (loc) {
+        map.setLocation(loc.latitude, loc.longitude, { source: 'gps', label: 'Current location' });
+        mapRef.current?.recenter(loc);
+      } else if (displayLocation) {
+        mapRef.current?.recenter(displayLocation);
+      }
+    })();
   };
 
   const radiusLabel = RADIUS_LABELS[map.radiusMeters] ?? `${Math.round(map.radiusMeters / 1000)} km`;
@@ -82,7 +125,11 @@ export default function Discover() {
     () =>
       q
         ? allGarages.filter(
-            (g) => g.name.toLowerCase().includes(q) || (g.address ?? '').toLowerCase().includes(q),
+            (g) =>
+              g.name.toLowerCase().includes(q) ||
+              (g.address ?? '').toLowerCase().includes(q) ||
+              (g.city ?? '').toLowerCase().includes(q) ||
+              (g.services ?? []).some((s) => (s.name ?? '').toLowerCase().includes(q)),
           )
         : allGarages,
     [allGarages, q],
@@ -369,7 +416,24 @@ export default function Discover() {
           </View>
 
           <View style={styles.mapBox}>
-            <GarageMap userLocation={displayLocation} garages={filteredGarages} onPressGarage={onPressGarage} />
+            <GarageMap
+              ref={mapRef}
+              userLocation={displayLocation}
+              garages={filteredGarages}
+              selectedGarageId={selectedGarageId ?? undefined}
+              radiusMeters={map.radiusMeters}
+              onPressGarage={onPressGarage}
+              onRegionChangeComplete={handleRegionChangeComplete}
+            />
+            {showSearchThisArea ? (
+              <TouchableOpacity style={styles.searchAreaPill} onPress={searchThisArea} activeOpacity={0.9} accessibilityRole="button">
+                <Ionicons name="search" size={13} color={colors.navy} />
+                <Text style={styles.searchAreaText}>Search this area</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity style={styles.recenterFab} onPress={recenterOnUser} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel="Recenter on my location">
+              <Ionicons name="locate" size={18} color={colors.navy} />
+            </TouchableOpacity>
           </View>
 
           {(locationDenied || locationUnavailable || !hasLocation) && !locationLoading ? (
@@ -406,6 +470,23 @@ export default function Discover() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              {[
+                { label: 'Any rating', value: null as number | null },
+                { label: '4.0+', value: 4 as number | null },
+                { label: '4.5+', value: 4.5 as number | null },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.label}
+                  style={[styles.chip, map.minRating === opt.value && styles.chipActive]}
+                  onPress={() => map.setMinRating(opt.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: map.minRating === opt.value }}
+                >
+                  <Text style={[styles.chipLabel, map.minRating === opt.value && styles.chipLabelActive]}>★ {opt.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
             <TouchableOpacity style={styles.availableRow} onPress={() => map.setAvailableOnly(!map.availableOnly)} accessibilityRole="checkbox" accessibilityState={{ checked: map.availableOnly }}>
               <Ionicons name={map.availableOnly ? 'checkbox' : 'checkbox-outline'} color={colors.brandOrange} size={20} />
               <Text style={styles.availableLabel}>Available now</Text>
@@ -417,9 +498,10 @@ export default function Discover() {
               <Text style={styles.centerText}>Set your location to find nearby garages.</Text>
             </View>
           ) : isLoading ? (
-            <View style={styles.centerState}>
-              <ActivityIndicator color={colors.brandOrange} />
-              <Text style={styles.centerText}>Loading garages…</Text>
+            <View style={styles.skeletonWrap}>
+              <View style={styles.skeletonCard} />
+              <View style={styles.skeletonCard} />
+              <Text style={styles.centerText}>Finding garages near you…</Text>
             </View>
           ) : queryError ? (
             <View style={styles.centerState}>
@@ -427,12 +509,28 @@ export default function Discover() {
               <Button title="Retry" variant="outline" onPress={() => void refetch()} disabled={isFetching} />
             </View>
           ) : filteredGarages.length === 0 ? (
-            <View style={styles.centerState}>
-              <Text style={styles.centerText}>No verified garages found within {radiusLabel}.</Text>
-            </View>
+            <EmptyState
+              icon="map-outline"
+              title="No garages nearby"
+              message={`No verified garages found within ${radiusLabel}. Try a wider search.`}
+              actionLabel={
+                RADIUS_OPTIONS.indexOf(map.radiusMeters as (typeof RADIUS_OPTIONS)[number]) < RADIUS_OPTIONS.length - 1
+                  ? `Search within ${RADIUS_LABELS[RADIUS_OPTIONS[RADIUS_OPTIONS.indexOf(map.radiusMeters as (typeof RADIUS_OPTIONS)[number]) + 1]]}`
+                  : undefined
+              }
+              onAction={() => {
+                const idx = RADIUS_OPTIONS.indexOf(map.radiusMeters as (typeof RADIUS_OPTIONS)[number]);
+                if (idx >= 0 && idx < RADIUS_OPTIONS.length - 1) map.setRadius(RADIUS_OPTIONS[idx + 1]);
+              }}
+            />
           ) : (
             <View style={styles.carouselBox}>
-              <GarageCarousel garages={filteredGarages} />
+              <GarageCarousel
+                ref={carouselRef}
+                garages={filteredGarages}
+                selectedGarageId={selectedGarageId ?? undefined}
+                onSelectGarage={(g) => selectGarage(g, 'carousel')}
+              />
             </View>
           )}
         </View>
@@ -617,7 +715,24 @@ const styles = StyleSheet.create({
   selectBtnTextAdded: { color: '#047857' },
   retryBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.brandOrangeSoft, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 6 },
   retryBtnText: { fontSize: 11, fontWeight: '700', color: colors.brandOrangeDark },
-  mapBox: { height: 230, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.borderLight, backgroundColor: colors.surfaceMuted },
+  mapBox: { height: 360, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.borderLight, backgroundColor: colors.surfaceMuted },
+  searchAreaPill: {
+    position: 'absolute', top: 12, alignSelf: 'center',
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: colors.surface, borderRadius: 999, borderWidth: 1, borderColor: colors.border,
+    paddingHorizontal: 14, paddingVertical: 8,
+    shadowColor: '#0F172A', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
+  },
+  searchAreaText: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  recenterFab: {
+    position: 'absolute', right: 12, bottom: 12,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#0F172A', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 5,
+  },
+  skeletonWrap: { gap: 10, paddingVertical: 8 },
+  skeletonCard: { height: 110, borderRadius: radius.lg, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.borderLight },
   filtersCard: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderLight, padding: 14, gap: 8 },
   filtersTitle: { fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
   chipRow: { gap: 8, paddingVertical: 2 },

@@ -198,6 +198,8 @@ export const serviceTrackingLogs = pgTable('service_tracking_logs', {
   stageName: varchar('stage_name', { length: 100 }).notNull(),
   remarks: text('remarks'),
   mediaUrls: text('media_urls').array(),
+  actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+  actorRole: varchar('actor_role', { length: 20 }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

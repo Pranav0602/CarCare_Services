@@ -52,8 +52,7 @@
       "@react-native-community/datetimepicker"
     ],
     "extra": {
-      "API_URL": "",
-      "googleMapsApiKey": "AIzaSyDuJz0bqq_4HlbOnkuTUO1QaRTxvAX7kBo"
+      "API_URL": ""
     }
   }
 }

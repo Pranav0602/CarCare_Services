@@ -19,9 +19,11 @@ export function useSocket() {
     if (!accessToken || !userId) return;
     const url = `${apiBase()}/service`;
     const socket: Socket = io(url, {
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
       auth: { token: accessToken },
       reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
     });
 
     const invalidate = () => {
@@ -29,6 +31,14 @@ export function useSocket() {
       void queryClient.invalidateQueries({ queryKey: ['garage-jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['admin'] });
       void queryClient.invalidateQueries({ queryKey: ['garage-dashboard'] });
+    };
+
+    const invalidateAdminEvent = () => {
+      invalidate();
+      // Garage verification transitions must refresh the owner's garage list
+      // (pending-approval → dashboard) and public garage data.
+      void queryClient.invalidateQueries({ queryKey: ['garage-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['garages'] });
     };
 
     socket.on('connect', () => {
@@ -43,14 +53,17 @@ export function useSocket() {
     socket.on('quote:submitted', invalidate);
     socket.on('quote:updated', invalidate);
     socket.on('message:new', invalidate);
-    socket.on('admin:event', invalidate);
+    socket.on('admin:event', invalidateAdminEvent);
 
     return () => {
       socket.removeAllListeners();
       socket.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, role, userId]);
+    // `garages` is a dependency on purpose: the connect handler joins one room
+    // per garage, and the list is populated asynchronously after sign-in. The
+    // previous dep array excluded it, so a cold-start socket connected before
+    // loadProfile() joined zero garage rooms for the whole session.
+  }, [accessToken, role, userId, garages, queryClient]);
 }
 
 export function socketUrlForRequest(): string {

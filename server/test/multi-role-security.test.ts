@@ -161,6 +161,13 @@ test('updateQuoteItems recalculates total, tax and revisionCount', async () => {
       select: () => chain(selectQueue.length ? selectQueue.shift() : []),
       update: () => updateChain,
       insert: () => chain([]),
+      // Lifecycle mutations now run in transactions; run the callback against
+      // the same mock handle.
+      transaction: async (fn: (tx: any) => Promise<unknown>) => fn({
+        select: () => chain(selectQueue.length ? selectQueue.shift() : []),
+        update: () => updateChain,
+        insert: () => chain([]),
+      }),
     },
   };
   const gateway: any = { emitQuoteUpdated: () => {}, emitQuoteUpdatedToGarage: () => {}, emitQuoteSubmitted: () => {}, emitServiceStatus: () => {}, emitGarageStatus: () => {}, emitMessageNew: () => {} };

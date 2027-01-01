@@ -117,9 +117,11 @@ export function buildServiceRequestPayload(draft: BookingDraft, ctx?: BookingVal
 // ---------------------------------------------------------------- duplicate-safe submitter
 
 export interface BookingSubmitterDeps {
-  createRequest: (payload: CreateServiceRequestPayload) => Promise<{ id: string }>;
+  createRequest: (payload: CreateServiceRequestPayload, idempotencyKey?: string) => Promise<{ id: string }>;
   /** Upload pending photos, returning final URLs. Called once before create. */
   uploadPhotos?: (draft: BookingDraft) => Promise<string[]>;
+  /** Stable key reused across retries of this submitter (server dedupes). */
+  idempotencyKey?: string;
 }
 
 export type SubmitResult =
@@ -150,7 +152,7 @@ export function createBookingSubmitter(deps: BookingSubmitterDeps, ctx?: Booking
         }
       }
       const payload = buildServiceRequestPayload({ ...draft, issueImages }, ctx);
-      const created = await deps.createRequest(payload);
+      const created = await deps.createRequest(payload, deps.idempotencyKey);
       return { ok: true, requestId: created.id };
     } catch (err) {
       return { ok: false, error: (err as Error).message || 'Failed to create request', code: 'network' };

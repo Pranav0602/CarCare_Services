@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,15 +10,18 @@ import { colors, radius, cardShadow } from '@/theme';
 import { Button } from '@/components/Button';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ServiceTimeline } from '@/components/ServiceTimeline';
+import { BookingTrackingMap } from '@/components/BookingTrackingMap';
 import { ConfirmReasonModal } from '@/components/ConfirmReasonModal';
 import { PhotoPicker, type PickableAsset } from '@/components/PhotoPicker';
 import { uploadPendingPhotos } from '@/utils/upload';
 import { formatDateTime, formatMoney } from '@/utils/formatters';
 import type { ServiceStageName } from '@/types';
 
+// Mirrors the server transition DSL: QUOTED waits for the customer's quote
+// approval (→ ACCEPTED) before work can start.
 const NEXT_STAGES: Record<string, ServiceStageName[]> = {
   PENDING: ['QUOTED'],
-  QUOTED: ['IN_PROGRESS'],
+  QUOTED: [],
   ACCEPTED: ['IN_PROGRESS'],
   IN_PROGRESS: ['READY'],
   READY: ['COMPLETED'],
@@ -50,7 +53,7 @@ export default function GarageJobDetail() {
   const address = job.address as any;
   const quote = job.latestQuote;
   const nextStages = NEXT_STAGES[req.status] ?? [];
-  const isMobile = (job.garage as any)?.fulfillmentType === 'MOBILE_SERVICE' || req.addressId;
+  const isMobile = (job.garage as any)?.fulfillmentType === 'MOBILE_SERVICE';
 
   const callCustomer = () => {
     const phone = job.customerPhone ?? job.customer?.phone;
@@ -59,7 +62,7 @@ export default function GarageJobDetail() {
   };
 
   const openMaps = () => {
-    if (address?.latitude && address?.longitude) {
+    if (address?.latitude != null && address?.longitude != null) {
       void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${address.latitude},${address.longitude}`);
     } else if (address) {
       const q = encodeURIComponent([address.addressLine1, address.city].filter(Boolean).join(' '));
@@ -73,7 +76,18 @@ export default function GarageJobDetail() {
       let mediaUrls: string[] | undefined;
       if (photos.length) {
         const type = stage === 'COMPLETED' ? 'invoice' : 'garage-media';
-        mediaUrls = await uploadPendingPhotos(uploadsApi, req.garageId, photos, type as never).catch(() => undefined);
+        try {
+          mediaUrls = await uploadPendingPhotos(uploadsApi, req.garageId, photos, type as never);
+        } catch {
+          mediaUrls = undefined;
+        }
+        if (!mediaUrls?.length) {
+          Alert.alert('Photos failed to upload', 'Your proof photos could not be uploaded, so the stage was not updated. Check your connection and try again.');
+          return;
+        }
+      } else if (stage === 'COMPLETED') {
+        Alert.alert('Proof photos required', 'Add at least one proof-of-work photo before marking this job completed.');
+        return;
       }
       await mutations.markStage.mutateAsync({ id, dto: { stage, remarks: remarks.trim() || undefined, mediaUrls } });
       setRemarks('');
@@ -96,6 +110,25 @@ export default function GarageJobDetail() {
           <StatusBadge status={req.status} />
         </View>
 
+        {(job.garage?.latitude != null || address?.latitude != null) ? (
+          <BookingTrackingMap
+            garageLocation={
+              job.garage?.latitude != null && job.garage?.longitude != null
+                ? { latitude: job.garage.latitude, longitude: job.garage.longitude }
+                : null
+            }
+            customerLocation={
+              address?.latitude != null && address?.longitude != null
+                ? { latitude: address.latitude, longitude: address.longitude }
+                : null
+            }
+            garageLabel={job.garage?.name ?? 'Your garage'}
+            customerLabel={job.customerName ?? 'Customer'}
+            statusLabel={req.status.replace(/_/g, ' ')}
+            onNavigate={openMaps}
+          />
+        ) : null}
+
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Customer</Text>
           <Text style={styles.body}>{job.customerName ?? 'Customer'}{job.customerPhone ? ` • ${job.customerPhone}` : ''}</Text>
@@ -113,7 +146,9 @@ export default function GarageJobDetail() {
           {req.notes ? <Text style={styles.body}>Issue: {req.notes}</Text> : null}
           {req.issueImages?.length ? (
             <View style={styles.photoRow}>
-              {req.issueImages.map((uri: string, i: number) => <Text key={i} style={styles.photoHint} numberOfLines={1}>{uri.slice(0, 60)}…</Text>)}
+              {req.issueImages.map((uri: string, i: number) => (
+                <Image key={`${uri}-${i}`} source={{ uri }} style={styles.photoThumb} resizeMode="cover" accessibilityLabel={`Customer photo ${i + 1}`} />
+              ))}
             </View>
           ) : null}
         </View>
@@ -146,6 +181,12 @@ export default function GarageJobDetail() {
           <ServiceTimeline status={req.status} createdAt={req.createdAt} trackingLogs={trackingLogs ?? (job as any).trackingLogs} />
         </View>
 
+        {req.status === 'QUOTED' ? (
+          <View style={styles.card}>
+            <Text style={styles.body}>Waiting for the customer to approve your quote. You can revise it anytime from the Quote card above.</Text>
+          </View>
+        ) : null}
+
         {nextStages.length ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Update stage</Text>
@@ -158,7 +199,16 @@ export default function GarageJobDetail() {
         ) : null}
 
         {req.status === 'PENDING' ? (
-          <Button title="Accept request" onPress={() => { mutations.accept.mutate(id, { onSuccess: () => { void refetch(); } }); }} />
+          <Button
+            title={mutations.accept.isPending ? 'Accepting…' : 'Accept request'}
+            loading={mutations.accept.isPending}
+            onPress={() => {
+              mutations.accept.mutate(id, {
+                onSuccess: () => { void refetch(); },
+                onError: (e) => Alert.alert('Could not accept request', (e as Error)?.message ?? 'Please try again.'),
+              });
+            }}
+          />
         ) : null}
 
         {req.status !== 'COMPLETED' && req.status !== 'CANCELLED' ? (
@@ -206,8 +256,8 @@ const styles = StyleSheet.create({
   chatBtn: { backgroundColor: colors.brandBlueSoft },
   smallBtnTextDark: { fontSize: 13, fontWeight: '800', color: '#047857' },
   smallBtnTextBlue: { fontSize: 13, fontWeight: '800', color: colors.brandBlue },
-  photoRow: { gap: 4 },
-  photoHint: { fontSize: 11, color: colors.textMuted },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  photoThumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.surfaceMuted },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   totalRow: { borderTopWidth: 1, borderTopColor: colors.borderLight, paddingTop: 8 },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: colors.textPrimary, backgroundColor: colors.inputBackground, minHeight: 64, textAlignVertical: 'top' },

@@ -1,22 +1,30 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { formatDistance, formatMoney } from '@/utils/formatters';
+import { formatDistance, formatMoney, minServicePrice } from '@/utils/formatters';
 import type { Garage } from '@/types';
 import { colors, radius, cardShadow } from '@/theme';
 
 interface GarageCardProps {
   garage: Garage;
+  selected?: boolean;
+  onPress?: (garage: Garage) => void;
 }
 
-export function GarageCard({ garage }: GarageCardProps) {
+export function GarageCard({ garage, selected, onPress }: GarageCardProps) {
   const distance = garage.distanceMeters != null ? formatDistance(garage.distanceMeters) : null;
-  const price = garage.services?.find((s) => s.basePrice != null)?.basePrice;
+  const minPrice = minServicePrice(garage.services);
+  const price = minPrice != null ? formatMoney(minPrice) : null;
+  const rating = garage.totalReviews && garage.ratingAvg != null ? Number(garage.ratingAvg) : null;
 
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, selected && styles.cardSelected]}
       onPress={() => {
+        if (onPress) {
+          onPress(garage);
+          return;
+        }
         router.push({
           pathname: '/request/new',
           params: { garageId: garage.id, garageName: garage.name },
@@ -43,14 +51,14 @@ export function GarageCard({ garage }: GarageCardProps) {
       {distance || garage.totalReviews ? (
         <View style={styles.metaRow}>
           {distance ? <Text style={styles.distance}>{distance} away</Text> : null}
-          {garage.totalReviews ? (
+          {rating != null && Number.isFinite(rating) ? (
             <Text style={styles.rating}>
-              <Ionicons name="star" size={11} color={colors.amber} /> {garage.ratingAvg ?? '0'} ({garage.totalReviews})
+              <Ionicons name="star" size={11} color={colors.amber} /> {rating.toFixed(1)} ({garage.totalReviews})
             </Text>
           ) : null}
         </View>
       ) : null}
-      {price ? <Text style={styles.price}>from {formatMoney(price)}</Text> : null}
+      {price ? <Text style={styles.price}>from {price}</Text> : null}
     </TouchableOpacity>
   );
 }
@@ -64,6 +72,10 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 6,
     ...cardShadow,
+  },
+  cardSelected: {
+    borderColor: colors.brandOrange,
+    borderWidth: 2,
   },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   name: { fontSize: 14, fontWeight: '800', color: colors.textPrimary, flex: 1 },

@@ -123,6 +123,8 @@ export interface TrackingLog {
   stageName: string;
   remarks?: string | null;
   mediaUrls?: string[] | null;
+  actorId?: string | null;
+  actorRole?: string | null;
   createdAt?: string;
 }
 

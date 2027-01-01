@@ -17,6 +17,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AuditModule } from './common/audit/audit.module';
 import { AdminModule } from './admin/admin.module';
+import { GeoModule } from './geo/geo.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { AdminModule } from './admin/admin.module';
     NotificationsModule,
     AuditModule,
     AdminModule,
+    GeoModule,
   ],
 })
 export class AppModule {}

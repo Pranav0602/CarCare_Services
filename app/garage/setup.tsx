@@ -8,6 +8,8 @@ import { useAuthStore } from '@/store/auth.store';
 import { colors, radius, cardShadow } from '@/theme';
 import { Button } from '@/components/Button';
 import { PhotoPicker, type PickableAsset } from '@/components/PhotoPicker';
+import { LocationPreviewCard } from '@/components/LocationPreviewCard';
+import type { PickedLocation } from '@/hooks/useLocationPicker';
 
 const STEPS = ['Business', 'Location', 'Services', 'Documents'] as const;
 
@@ -19,8 +21,7 @@ export default function GarageSetup() {
   const [description, setDescription] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
   const [fulfillment, setFulfillment] = useState<'GARAGE_DROPOFF' | 'MOBILE_SERVICE'>('GARAGE_DROPOFF');
   const [hours, setHours] = useState('Mon-Sat 9:00-19:00');
   const [serviceNames, setServiceNames] = useState('');
@@ -35,7 +36,7 @@ export default function GarageSetup() {
       const garage = await garagesApi.create({
         name: name.trim(), phone: phone.trim() || undefined, description: description.trim() || undefined,
         address: address.trim() || undefined, city: city.trim() || undefined,
-        latitude: lat ? Number(lat) : undefined, longitude: lng ? Number(lng) : undefined,
+        latitude: picked?.latitude, longitude: picked?.longitude,
         fulfillmentType: fulfillment, operatingHours: { note: hours },
         verificationDocs: docs.map((d) => d.uri),
         businessLicenseUrl: licenseUrl.trim() || undefined,
@@ -77,11 +78,15 @@ export default function GarageSetup() {
             <Text style={styles.cardTitle}>Location & fulfillment</Text>
             <Field label="Street address" value={address} onChange={setAddress} placeholder="123 MG Road" />
             <Field label="City" value={city} onChange={setCity} placeholder="City" />
-            <View style={styles.row}>
-              <View style={styles.flex}><Field label="Latitude" value={lat} onChange={setLat} placeholder="Lat" keyboardType="decimal-pad" /></View>
-              <View style={styles.flex}><Field label="Longitude" value={lng} onChange={setLng} placeholder="Lng" keyboardType="decimal-pad" /></View>
-            </View>
-            <Text style={styles.hint}>Pin your garage location so nearby customers can find you. Leave blank to add it later in Profile.</Text>
+            <LocationPreviewCard
+              value={picked}
+              onChange={(loc) => {
+                setPicked(loc);
+                if (loc?.address) setAddress(loc.address);
+                if (loc?.city) setCity(loc.city);
+              }}
+            />
+            <Text style={styles.hint}>Pin your garage location so nearby customers can find you. You can skip and add it later in Profile.</Text>
             <Text style={styles.label}>How do you fulfill jobs?</Text>
             <View style={styles.segRow}>
               <Pressable onPress={() => setFulfillment('GARAGE_DROPOFF')} style={[styles.segBtn, fulfillment === 'GARAGE_DROPOFF' && styles.segActive]}><Text style={[styles.segText, fulfillment === 'GARAGE_DROPOFF' && styles.segTextActive]}>Garage drop-off</Text></Pressable>

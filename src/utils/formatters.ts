@@ -10,6 +10,18 @@ export function formatINR(value: number): string {
   return formatMoney(value);
 }
 
+/** Minimum priced value among service base prices (null when none priced). */
+export function minServicePrice(services: { basePrice?: string | number | null }[] | null | undefined): number | null {
+  if (!services?.length) return null;
+  let min: number | null = null;
+  for (const s of services) {
+    if (s.basePrice == null || s.basePrice === '') continue;
+    const n = Number(s.basePrice);
+    if (Number.isFinite(n) && (min === null || n < min)) min = n;
+  }
+  return min;
+}
+
 export function formatPhone(value: string | null | undefined): string {
   if (!value) return '';
   return value.replace(/[^\d+]/g, '').replace(/^(\+\d{2})/, '$1 ');

@@ -280,6 +280,6 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     useCartStore.getState().clear();
     useBookingStore.getState().reset();
     useActiveVehicleStore.getState().setActiveVehicleId(null);
-    useMapStore.setState({ latitude: null, longitude: null, category: undefined, minRating: null, availableOnly: true, showUnverified: false, radiusMeters: 5000 });
+    useMapStore.setState({ latitude: null, longitude: null, locationSource: null, addressLabel: null, category: undefined, minRating: null, availableOnly: true, showUnverified: false, radiusMeters: 5000 });
   },
 }));

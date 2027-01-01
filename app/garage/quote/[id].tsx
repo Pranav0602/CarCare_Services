@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { quotesApi, serviceRequestsApi } from '@/api/endpoints';
 import { colors, radius, cardShadow } from '@/theme';
 import { Button } from '@/components/Button';
@@ -14,6 +14,7 @@ interface LineItem { description: string; qty: string; unitPrice: string; }
 export default function QuoteBuilder() {
   const params = useLocalSearchParams<{ id?: string }>();
   const requestId = typeof params.id === 'string' ? params.id : '';
+  const qc = useQueryClient();
   const { data: quotes, isLoading } = useQuery({ queryKey: ['service-requests', requestId, 'quotes'], queryFn: () => quotesApi.getByRequest(requestId), enabled: !!requestId });
   const existing = quotes?.[0];
   const [items, setItems] = useState<LineItem[]>([{ description: '', qty: '1', unitPrice: '' }]);
@@ -53,6 +54,9 @@ export default function QuoteBuilder() {
       } else {
         await serviceRequestsApi.sendQuote(requestId, { items: clean, tax: Number(tax) || 0, notes: notes.trim() || undefined, validUntil });
       }
+      void qc.invalidateQueries({ queryKey: ['service-requests', requestId, 'quotes'] });
+      void qc.invalidateQueries({ queryKey: ['service-requests', requestId] });
+      void qc.invalidateQueries({ queryKey: ['garage-jobs'] });
       Alert.alert(existing ? 'Revised quote sent' : 'Quote sent', 'The customer will see the updated total right away.');
       router.back();
     } catch (err) {

@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -17,6 +17,8 @@ export class VerifyGarageDto {
 export class AdminPatchGarageDto {
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   commissionRate?: number;
 
   @IsOptional()
@@ -83,7 +85,7 @@ export class CancelRequestAdminDto {
 }
 
 export class ReassignRequestDto {
-  @IsString()
+  @IsUUID('4', { message: 'garageId must be a UUID' })
   garageId!: string;
 
   @IsOptional()
@@ -138,11 +140,15 @@ export class ReviewVisibilityDto {
 export class UpdateSettingsDto {
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   defaultCommissionRate?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(1)
+  @Max(10080)
   requestExpiryMinutes?: number;
 
   @IsOptional()
@@ -156,7 +162,7 @@ export class UpdateSettingsDto {
   supportPhone?: string;
 
   @IsOptional()
-  @IsString()
+  @IsEmail()
   @MaxLength(255)
   supportEmail?: string;
 }

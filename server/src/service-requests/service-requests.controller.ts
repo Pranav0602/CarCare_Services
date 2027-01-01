@@ -1,11 +1,11 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { JwtAuthGuard } from '../common/guards/jwt.guard';
 import { ServiceRequestsService, ServiceRequestWithGarage } from './service-requests.service';
 import { CreateServiceRequestDto } from './dtos/service-request-dtos';
-import { AddMessageRequestDto, CancelRequestDto, MarkStageRequestDto, NegotiateQuoteDto, SendQuoteDto } from './dtos/quote-dtos';
+import { AddMessageRequestDto, CancelRequestDto, MarkStageRequestDto, NegotiateQuoteDto, ProposeQuoteDto, RejectQuoteDto, SendQuoteDto } from './dtos/quote-dtos';
 import { DatabaseService } from '../infra/database/database.service';
 import { garages as garagesTable, quotes as quotesTable, ServiceRequest } from '../infra/database/schema';
 import { eq } from 'drizzle-orm';
@@ -60,8 +60,8 @@ export class ServiceRequestsController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  async create(@Req() req: AuthedReq, @Body() dto: CreateServiceRequestDto) {
-    const request = await this.svc.create(this.userId(req), dto);
+  async create(@Req() req: AuthedReq, @Body() dto: CreateServiceRequestDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    const request = await this.svc.create(this.userId(req), dto, { role: req.user?.role, idempotencyKey });
     return this.enrichOne(request);
   }
 
@@ -94,14 +94,21 @@ export class ServiceRequestsController {
 
   @Post(':id/approve-quote')
   @UseGuards(JwtAuthGuard)
-  async approveQuote(@Req() req: AuthedReq, @Param('id') id: string) {
-    return this.enrichOne(await this.svc.approveQuote(this.userId(req), id));
+  async approveQuote(@Req() req: AuthedReq, @Param('id') id: string, @Headers('idempotency-key') idempotencyKey?: string) {
+    return this.enrichOne(await this.svc.approveQuote(this.userId(req), id, idempotencyKey));
   }
 
   @Post(':id/reject-quote')
   @UseGuards(JwtAuthGuard)
-  async rejectQuote(@Req() req: AuthedReq, @Param('id') id: string) {
-    return this.enrichOne(await this.svc.rejectQuote(this.userId(req), id));
+  async rejectQuote(@Req() req: AuthedReq, @Param('id') id: string, @Body() dto?: RejectQuoteDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    return this.enrichOne(await this.svc.rejectQuote(this.userId(req), id, dto?.reason, idempotencyKey));
+  }
+
+  /** Customer counter-proposal while the quote is PENDING (the garage revises in response). */
+  @Post(':id/quotes/propose')
+  @UseGuards(JwtAuthGuard)
+  async proposeQuote(@Req() req: AuthedReq, @Param('id') id: string, @Body() dto: ProposeQuoteDto) {
+    return this.svc.proposeQuoteByCustomer(this.userId(req), id, dto);
   }
 
   @Post(':id/cancel')

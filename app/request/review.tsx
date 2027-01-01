@@ -1,5 +1,5 @@
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { formatDateTime, formatVehicleLabel } from '@/utils/formatters';
 import { validateSchedule } from '@/utils/schedule';
 import { findKnownPrice } from '@/utils/booking-price';
 import { SERVICE_REQUESTS_QUERY_KEY } from '@/hooks/service-request-keys';
+import { newIdempotencyKey } from '@/utils/idempotency';
 
 export default function RequestReview() {
   const queryClient = useQueryClient();
@@ -25,6 +26,9 @@ export default function RequestReview() {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // One idempotency key for this review session: retries after a network
+  // failure reuse it, so the server never creates a duplicate request.
+  const createIdemKey = useRef(newIdempotencyKey());
 
   const garage = draft.garage;
   const vehicle = vehicles?.find((v) => v.id === draft.vehicleId);
@@ -52,7 +56,8 @@ export default function RequestReview() {
 
     const submitter = createBookingSubmitter(
       {
-        createRequest: (payload) => serviceRequestsApi.create(payload),
+        idempotencyKey: createIdemKey.current,
+        createRequest: (payload, idempotencyKey) => serviceRequestsApi.create(payload, idempotencyKey),
         uploadPhotos: async (d) => {
           // Upload pending photos; failure surfaces as recoverable error; draft retained.
           const uploaded = await uploadPendingPhotos(uploadsApi, garage?.id ?? 'unknown', draft.pendingPhotos, 'issue-images');

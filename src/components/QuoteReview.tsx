@@ -10,9 +10,12 @@ interface QuoteReviewProps {
   onNegotiate: () => void;
   onContactMechanic: () => void;
   hasMessages?: boolean;
+  /** Which action is currently in flight (disables all actions). */
+  busyAction?: 'approve' | 'reject' | 'propose' | null;
 }
 
-export function QuoteReview({ quote, request, onApprove, onReject, onNegotiate, onContactMechanic, hasMessages }: QuoteReviewProps) {
+export function QuoteReview({ quote, request, onApprove, onReject, onNegotiate, onContactMechanic, hasMessages, busyAction }: QuoteReviewProps) {
+  const busy = busyAction != null;
   const total = quote.items.reduce((sum, item) => sum + Number(item.unit_price ?? 0) * (item.qty ?? 1), 0);
   const grandTotal = quote.total != null ? Number(quote.total) : total + Number(quote.tax ?? 0);
 
@@ -43,13 +46,16 @@ export function QuoteReview({ quote, request, onApprove, onReject, onNegotiate, 
       </View>
 
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.approveButton} onPress={onApprove}>
-          <Text style={styles.approveLabel}>Approve Quote</Text>
+        <TouchableOpacity style={[styles.approveButton, busy && styles.buttonDisabled]} onPress={onApprove} disabled={busy} accessibilityRole="button">
+          <Text style={styles.approveLabel}>{busyAction === 'approve' ? 'Approving…' : 'Approve Quote'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.outlineButton} onPress={onNegotiate}>
-          <Text style={styles.outlineLabel}>Request Changes</Text>
+        <TouchableOpacity style={[styles.outlineButton, styles.rejectButton, busy && styles.buttonDisabled]} onPress={onReject} disabled={busy} accessibilityRole="button">
+          <Text style={[styles.outlineLabel, styles.rejectLabel]}>{busyAction === 'reject' ? 'Rejecting…' : 'Reject Quote'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.outlineButton} onPress={onContactMechanic}>
+        <TouchableOpacity style={[styles.outlineButton, busy && styles.buttonDisabled]} onPress={onNegotiate} disabled={busy} accessibilityRole="button">
+          <Text style={styles.outlineLabel}>{busyAction === 'propose' ? 'Sending…' : 'Request Changes'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.outlineButton, busy && styles.buttonDisabled]} onPress={onContactMechanic} disabled={busy} accessibilityRole="button">
           <Text style={styles.outlineLabel}>Contact Mechanic{hasMessages ? ' (New)' : ''}</Text>
         </TouchableOpacity>
       </View>
@@ -77,5 +83,8 @@ const styles = StyleSheet.create({
   approveLabel: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   outlineButton: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
   outlineLabel: { color: '#0F172A', fontSize: 14, fontWeight: '700' },
+  rejectButton: { borderColor: '#FECACA' },
+  rejectLabel: { color: '#DC2626' },
+  buttonDisabled: { opacity: 0.55 },
   rejected: { color: '#DC2626', fontSize: 12, marginTop: 4 },
 });

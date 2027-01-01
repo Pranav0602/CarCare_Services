@@ -89,6 +89,9 @@ export class ReviewsService {
     const [review] = await this.db.db.select().from(reviews).where(eq(reviews.id, reviewId)).limit(1);
     if (!review) throw new NotFoundException('Review not found');
     if (review.customerId !== customerId) throw new ForbiddenException('Not your review');
+    if (dto.rating !== undefined && (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5)) {
+      throw new BadRequestException('Rating must be an integer between 1 and 5');
+    }
     const [updated] = await this.db.db
       .update(reviews)
       .set({

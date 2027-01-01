@@ -9,7 +9,12 @@
     "start:prod": "node dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "db:check": "node scripts/db-schema.cjs",
+    "db:migrate": "node scripts/apply-migration.cjs",
+    "seed:admin": "tsx scripts/seed-admin.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "e2e:smoke": "node scripts/e2e-smoke.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1173.0",
@@ -20,6 +25,7 @@
     "@nestjs/platform-express": "^12.5.1",
     "@nestjs/platform-socket.io": "^12.5.1",
     "@nestjs/websockets": "^12.5.1",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.7.8",
     "class-transformer": "^0.5.1",
@@ -42,6 +48,7 @@
     "@typescript-eslint/eslint-plugin": "^8.73.0",
     "@typescript-eslint/parser": "^8.73.0",
     "eslint": "^10.15.0",
+    "tsx": "^4.23.18",
     "typescript": "^6.0.2"
   }
 }

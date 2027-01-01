@@ -1,4 +1,6 @@
 import { apiGet, apiPost, apiPatch, apiDelete, apiPut, apiBase } from './client';
+import { idempotencyHeaders } from '@/utils/idempotency';
+import type { GeoAddressResult } from '@/utils/geo';
 import type {
   AuthTokens,
   Garage,
@@ -74,6 +76,13 @@ export const garagesApi = {
   submitVerification: (id: string, data?: { verificationDocs?: string[]; businessLicenseUrl?: string }) =>
     apiPost<Garage>(`/garages/${id}/submit-verification`, data ?? {}),
   dashboard: (id: string) => apiGet<GarageDashboard>(`/garages/${id}/dashboard`),
+};
+
+// ---------------------------------------------------------------- geo (server proxy → on-device fallback in the picker hook)
+export const geoApi = {
+  geocode: (query: string) => apiGet<GeoAddressResult[]>(`/geo/geocode?q=${encodeURIComponent(query)}`),
+  reverse: (latitude: number, longitude: number) =>
+    apiGet<GeoAddressResult[]>(`/geo/reverse?latitude=${latitude}&longitude=${longitude}`),
 };
 
 // ---------------------------------------------------------------- customers
@@ -152,18 +161,22 @@ export const serviceRequestsApi = {
     scheduleDate?: string;
     addressId?: string;
     totalAmount?: number;
-  }) => apiPost<import('@/types').ServiceRequestWithGarage>('/service-requests', data),
+  }, idempotencyKey?: string) => apiPost<import('@/types').ServiceRequestWithGarage>('/service-requests', data, idempotencyHeaders(idempotencyKey)),
   accept: (id: string) => apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/accept`),
   sendQuote: (id: string, body: SendQuoteBody) => apiPost<Quote>(`/service-requests/${id}/send-quote`, body),
   updateQuoteItems: (id: string, items: QuoteItemInput[], opts?: { tax?: number; notes?: string; validUntil?: string }) =>
     apiPost<Quote>(`/service-requests/${id}/quotes/negotiate`, { items, ...(opts ?? {}) }),
-  approveQuote: (id: string) => apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/approve-quote`),
-  rejectQuote: (id: string) => apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/reject-quote`),
+  proposeQuote: (id: string, dto: { items?: QuoteItemInput[]; notes?: string }) =>
+    apiPost<Quote>(`/service-requests/${id}/quotes/propose`, dto),
+  approveQuote: (id: string, idempotencyKey?: string) =>
+    apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/approve-quote`, undefined, idempotencyHeaders(idempotencyKey)),
+  rejectQuote: (id: string, reason?: string, idempotencyKey?: string) =>
+    apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/reject-quote`, reason ? { reason } : {}, idempotencyHeaders(idempotencyKey)),
   cancel: (id: string, reason?: string) => apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/cancel`, { reason }),
   garageCancel: (id: string, reason: string) =>
     apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/garage-cancel`, { reason }),
-  markStage: (id: string, dto: { stage: ServiceStageName; remarks?: string; mediaUrls?: string[] }) =>
-    apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/stages`, dto),
+  markStage: (id: string, dto: { stage: ServiceStageName; remarks?: string; mediaUrls?: string[] }, idempotencyKey?: string) =>
+    apiPost<import('@/types').ServiceRequestWithGarage>(`/service-requests/${id}/stages`, dto, idempotencyHeaders(idempotencyKey)),
   listMessages: (id: string) => apiGet<ServiceMessage[]>(`/service-requests/${id}/messages`),
   postMessage: (id: string, dto: { content: string; mediaUrls?: string[] }) =>
     apiPost<ServiceMessage>(`/service-requests/${id}/messages`, dto),

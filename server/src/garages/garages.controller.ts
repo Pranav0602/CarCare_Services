@@ -59,7 +59,9 @@ export class GaragesController {
   @RateLimit({ key: 'garages.search-nearby', limit: 60, ttlSeconds: 60 })
   async searchNearby(@Query() query: Record<string, unknown>): Promise<NearbyGarage[]> {
     const dto = parseQuery(query);
-    if (!dto.latitude || !dto.longitude) throw new BadRequestException('latitude and longitude are required');
+    if (dto.latitude == null || dto.longitude == null || Number.isNaN(dto.latitude) || Number.isNaN(dto.longitude)) {
+      throw new BadRequestException('latitude and longitude are required');
+    }
     return this.garages.searchNearby(dto);
   }
 
